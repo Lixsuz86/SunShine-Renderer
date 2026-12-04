@@ -1,0 +1,103 @@
+#version 450
+
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+
+struct InstanceData {
+    vec4 posScale;     // xyz = world pos, w = uniform scale
+    vec4 rotQuat;      // xyzw = quaternion
+    vec4 materialData; // x = textureId, y = roughness, z = metallic, w = boundingRadius
+};
+
+struct VisibleInstance {
+    mat4 model;
+    uint textureId;
+    float roughness;
+    float metallic;
+    float padding;
+};
+
+struct DrawIndexedIndirectCommand {
+    uint indexCount;
+    uint instanceCount;
+    uint firstIndex;
+    int  vertexOffset;
+    uint firstInstance;
+};
+
+layout(std430, binding = 0) readonly buffer AllInstancesBuffer {
+    InstanceData instances[];
+};
+
+layout(std430, binding = 1) writeonly buffer VisibleInstancesBuffer {
+    VisibleInstance visibleInstances[];
+};
+
+layout(std430, binding = 2) buffer IndirectArgsBuffer {
+    DrawIndexedIndirectCommand drawCommand;
+};
+
+layout(binding = 3) uniform CullUBO {
+    vec4 frustumPlanes[6];
+    uint totalInstances;
+    uint cullingEnabled;
+    float orbitAngle;
+    uint pad1;
+} cull;
+
+mat3 quatToMat3(vec4 q) {
+    float qx = q.x, qy = q.y, qz = q.z, qw = q.w;
+    return mat3(
+        1.0 - 2.0 * (qy * qy + qz * qz), 2.0 * (qx * qy + qz * qw), 2.0 * (qx * qz - qy * qw),
+        2.0 * (qx * qy - qz * qw), 1.0 - 2.0 * (qx * qx + qz * qz), 2.0 * (qy * qz + qx * qw),
+        2.0 * (qx * qz + qy * qw), 2.0 * (qy * qz - qx * qw), 1.0 - 2.0 * (qx * qx + qy * qy)
+    );
+}
+
+mat4 computeModelMatrix(vec3 pos, float scale, vec4 q) {
+    mat3 rot = quatToMat3(q);
+    return mat4(
+        vec4(rot[0] * scale, 0.0),
+        vec4(rot[1] * scale, 0.0),
+        vec4(rot[2] * scale, 0.0),
+        vec4(pos, 1.0)
+    );
+}
+
+bool isSphereInFrustum(vec3 center, float radius) {
+    for (int i = 0; i < 6; ++i) {
+        if (dot(cull.frustumPlanes[i].xyz, center) + cull.frustumPlanes[i].w < -radius) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    if (idx >= cull.totalInstances) return;
+
+    InstanceData inst = instances[idx];
+    vec3 rawPos = inst.posScale.xyz;
+    float c = cos(cull.orbitAngle);
+    float s = sin(cull.orbitAngle);
+    vec3 pos = vec3(rawPos.x * c - rawPos.z * s, rawPos.y, rawPos.x * s + rawPos.z * c);
+    float scale = inst.posScale.w;
+    float radius = inst.materialData.w * scale;
+
+    bool visible = true;
+    if (cull.cullingEnabled != 0u) {
+        visible = isSphereInFrustum(pos, radius);
+    }
+
+    if (visible) {
+        uint outIndex = atomicAdd(drawCommand.instanceCount, 1u);
+
+        VisibleInstance v;
+        v.model = computeModelMatrix(pos, scale, inst.rotQuat);
+        v.textureId = uint(inst.materialData.x + 0.5);
+        v.roughness = inst.materialData.y;
+        v.metallic = inst.materialData.z;
+        v.padding = 0.0;
+        visibleInstances[outIndex] = v;
+    }
+}

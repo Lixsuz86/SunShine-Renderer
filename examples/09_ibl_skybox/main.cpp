@@ -345,7 +345,14 @@ int main() {
         // 5. Uniform Buffers & State
         // ---------------------------------------------------------------------
         auto sceneUbo = device.CreateUniformBuffer<SceneUBO>();
-        auto modelUbo = device.CreateUniformBuffer<ModelUBO>();
+        std::vector<Sunshine::UniformBuffer<ModelUBO>> sphereUbos;
+        for (size_t i = 0; i < 10; ++i) {
+            sphereUbos.push_back(device.CreateUniformBuffer<ModelUBO>());
+        }
+        std::vector<Sunshine::UniformBuffer<ModelUBO>> submeshUbos;
+        for (size_t i = 0; i < std::max<size_t>(1, helmetModel->GetSubmeshes().size()); ++i) {
+            submeshUbos.push_back(device.CreateUniformBuffer<ModelUBO>());
+        }
 
         Camera camera(45.0f, static_cast<float>(WIDTH) / static_cast<float>(HEIGHT), 0.1f, 100.0f);
         Profiler profiler;
@@ -472,9 +479,9 @@ int main() {
                         modelData.model = modelMat;
                         modelData.baseColorFactor = glm::vec4(materials[i].color, 1.0f);
                         modelData.pbrFactors = glm::vec4(materials[i].metallic, materials[i].roughness, 1.0f, 0.0f); // useTextures = 0.0
-                        modelUbo.Update(modelData);
+                        sphereUbos[i].Update(modelData);
 
-                        cmd.SetUniformBuffer(1, modelUbo);
+                        cmd.SetUniformBuffer(1, sphereUbos[i]);
                         cmd.SetTexture(2, defaultWhiteTex, defaultSampler);
                         cmd.SetTexture(3, defaultNormalTex, defaultSampler);
                         cmd.SetTexture(4, defaultWhiteTex, defaultSampler);
@@ -511,9 +518,9 @@ int main() {
                                 modelData.baseColorFactor = glm::vec4(1.0f);
                                 modelData.pbrFactors = glm::vec4(1.0f, 1.0f, 1.0f, 0.0f);
                             }
-                            modelUbo.Update(modelData);
+                            submeshUbos[submeshIdx].Update(modelData);
 
-                            cmd.SetUniformBuffer(1, modelUbo);
+                            cmd.SetUniformBuffer(1, submeshUbos[submeshIdx]);
 
                             auto albedoTex = (material && material->baseColorTexture) ? material->baseColorTexture : helmetModel->defaultWhiteTexture;
                             auto normalTex = (material && material->normalTexture) ? material->normalTexture : helmetModel->defaultNormalTexture;

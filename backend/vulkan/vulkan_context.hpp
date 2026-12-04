@@ -63,6 +63,8 @@ public:
 
     void WaitIdle() const;
 
+    bool IsRayTracingSupported() const noexcept { return m_rayTracingSupported; }
+
 private:
     bool CheckDeviceExtensionSupport(VkPhysicalDevice device) const;
     bool IsDeviceSuitable(VkPhysicalDevice device, VkSurfaceKHR surface) const;
@@ -81,6 +83,8 @@ private:
     QueueFamilyIndices m_queueFamilies;
 
     VkCommandPool m_transferCommandPool{VK_NULL_HANDLE};
+
+    bool m_rayTracingSupported{false};
 
     const std::vector<const char*> m_deviceExtensions = {
         VK_KHR_SWAPCHAIN_EXTENSION_NAME

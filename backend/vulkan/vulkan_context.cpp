@@ -255,16 +255,78 @@ void VulkanContext::CreateLogicalDevice(VkSurfaceKHR surface) {
         queueCreateInfos.push_back(queueCreateInfo);
     }
 
-    VkPhysicalDeviceFeatures deviceFeatures{};
-    deviceFeatures.samplerAnisotropy = VK_FALSE;
+    VkPhysicalDeviceVulkan12Features supported12{};
+    supported12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
+
+    VkPhysicalDeviceFeatures2 supportedFeatures2{};
+    supportedFeatures2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+    supportedFeatures2.pNext = &supported12;
+
+    vkGetPhysicalDeviceFeatures2(m_physicalDevice, &supportedFeatures2);
+
+    VkPhysicalDeviceVulkan12Features enabled12{};
+    enabled12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
+    enabled12.descriptorIndexing = supported12.descriptorIndexing;
+    enabled12.shaderSampledImageArrayNonUniformIndexing = supported12.shaderSampledImageArrayNonUniformIndexing;
+    enabled12.descriptorBindingPartiallyBound = supported12.descriptorBindingPartiallyBound;
+    enabled12.runtimeDescriptorArray = supported12.runtimeDescriptorArray;
+    enabled12.descriptorBindingVariableDescriptorCount = supported12.descriptorBindingVariableDescriptorCount;
+
+    VkPhysicalDeviceFeatures2 deviceFeatures2{};
+    deviceFeatures2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+    deviceFeatures2.features.samplerAnisotropy = VK_FALSE;
+    deviceFeatures2.features.multiDrawIndirect = supportedFeatures2.features.multiDrawIndirect;
+    deviceFeatures2.features.drawIndirectFirstInstance = supportedFeatures2.features.drawIndirectFirstInstance;
+    deviceFeatures2.pNext = &enabled12;
+
+    // Ray Tracing hardware capability detection
+    uint32_t extensionCount = 0;
+    vkEnumerateDeviceExtensionProperties(m_physicalDevice, nullptr, &extensionCount, nullptr);
+    std::vector<VkExtensionProperties> availableExtensions(extensionCount);
+    vkEnumerateDeviceExtensionProperties(m_physicalDevice, nullptr, &extensionCount, availableExtensions.data());
+
+    auto isExtSupported = [&](const char* name) {
+        for (const auto& ext : availableExtensions) {
+            if (std::strcmp(ext.extensionName, name) == 0) return true;
+        }
+        return false;
+    };
+
+    std::vector<const char*> enabledExtensions = m_deviceExtensions;
+    bool hasAccStruct = isExtSupported(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME);
+    bool hasRayPipe = isExtSupported(VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME);
+    bool hasDeferred = isExtSupported(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
+
+    m_rayTracingSupported = hasAccStruct && hasRayPipe && hasDeferred;
+
+    VkPhysicalDeviceAccelerationStructureFeaturesKHR asFeatures{};
+    asFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
+    asFeatures.accelerationStructure = VK_TRUE;
+
+    VkPhysicalDeviceRayTracingPipelineFeaturesKHR rtFeatures{};
+    rtFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR;
+    rtFeatures.rayTracingPipeline = VK_TRUE;
+
+    if (m_rayTracingSupported) {
+        enabledExtensions.push_back(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME);
+        enabledExtensions.push_back(VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME);
+        enabledExtensions.push_back(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
+
+        enabled12.pNext = &asFeatures;
+        asFeatures.pNext = &rtFeatures;
+        std::cout << "[Sunshine Vulkan] Hardware Ray Tracing extensions detected and enabled (VK_KHR_ray_tracing_pipeline)." << std::endl;
+    } else {
+        std::cout << "[Sunshine Vulkan] Hardware Ray Tracing not present on this device. High-performance Compute Ray Tracing fallback active." << std::endl;
+    }
 
     VkDeviceCreateInfo createInfo{};
     createInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
     createInfo.queueCreateInfoCount = static_cast<uint32_t>(queueCreateInfos.size());
     createInfo.pQueueCreateInfos = queueCreateInfos.data();
-    createInfo.pEnabledFeatures = &deviceFeatures;
-    createInfo.enabledExtensionCount = static_cast<uint32_t>(m_deviceExtensions.size());
-    createInfo.ppEnabledExtensionNames = m_deviceExtensions.data();
+    createInfo.pEnabledFeatures = nullptr;
+    createInfo.pNext = &deviceFeatures2;
+    createInfo.enabledExtensionCount = static_cast<uint32_t>(enabledExtensions.size());
+    createInfo.ppEnabledExtensionNames = enabledExtensions.data();
 
     VK_CHECK(vkCreateDevice(m_physicalDevice, &createInfo, nullptr, &m_device));
     volkLoadDevice(m_device);

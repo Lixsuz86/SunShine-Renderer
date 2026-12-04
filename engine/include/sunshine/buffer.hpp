@@ -118,6 +118,17 @@ public:
         Update(data.data(), data.size_bytes(), offset);
     }
 
+    void Read(void* outData, size_t size, size_t offset = 0) const {
+        if (m_buffer) {
+            m_buffer->ReadData(outData, size, offset);
+        }
+    }
+
+    template<typename U>
+    void Read(U& outData, size_t offset = 0) const {
+        Read(&outData, sizeof(U), offset);
+    }
+
     size_t GetSize() const noexcept {
         return m_buffer ? m_buffer->GetSize() : m_size;
     }

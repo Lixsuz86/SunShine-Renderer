@@ -167,7 +167,10 @@ int main() {
         auto pipeline = device.CreatePipeline(pipeDesc);
 
         auto sceneUbo = device.CreateUniformBuffer<SceneUBO>();
-        auto modelUbo = device.CreateUniformBuffer<ModelUBO>();
+        std::vector<Sunshine::UniformBuffer<ModelUBO>> submeshUbos;
+        for (size_t i = 0; i < std::max<size_t>(1, model->GetSubmeshes().size()); ++i) {
+            submeshUbos.push_back(device.CreateUniformBuffer<ModelUBO>());
+        }
 
         Sunshine::Camera camera(45.0f, static_cast<float>(WIDTH) / static_cast<float>(HEIGHT), 0.1f, 100.0f);
         Sunshine::Profiler profiler;
@@ -288,9 +291,9 @@ int main() {
                             modelData.baseColorFactor = glm::vec4(1.0f);
                             modelData.pbrFactors = glm::vec4(1.0f, 1.0f, 1.0f, 1.0f);
                         }
-                        modelUbo.Update(modelData);
+                        submeshUbos[submeshIdx].Update(modelData);
 
-                        cmd.SetUniformBuffer(1, modelUbo);
+                        cmd.SetUniformBuffer(1, submeshUbos[submeshIdx]);
 
                         // Bind PBR Textures
                         auto albedoTex = (material && material->baseColorTexture) ? material->baseColorTexture : model->defaultWhiteTexture;

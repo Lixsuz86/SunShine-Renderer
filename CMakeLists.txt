@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 
 project(
     SunshineRenderer
-    VERSION 1.2.0
+    VERSION 1.3.0
     LANGUAGES C CXX
 )
 
@@ -327,6 +327,27 @@ set_target_properties(10_cascaded_shadows PROPERTIES
     OUTPUT_NAME "10_cascaded_shadows"
     FOLDER "Examples"
 )
+
+# Example 11: GPU-Driven Rendering & Bindless Textures (Phase 12)
+add_executable(11_gpu_driven
+    examples/11_gpu_driven/main.cpp
+)
+
+target_include_directories(11_gpu_driven
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/examples/11_gpu_driven
+)
+
+target_link_libraries(11_gpu_driven
+    PRIVATE
+        sunshine_engine
+)
+
+set_target_properties(11_gpu_driven PROPERTIES
+    OUTPUT_NAME "11_gpu_driven"
+    FOLDER "Examples"
+)
+
 
 
 

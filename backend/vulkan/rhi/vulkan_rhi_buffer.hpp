@@ -18,6 +18,7 @@ public:
     size_t GetSize() const noexcept override { return m_desc.size; }
     RHI::BufferUsage GetUsage() const noexcept override { return m_desc.usage; }
     void UpdateData(const void* data, size_t size, size_t offset = 0) override;
+    void ReadData(void* outData, size_t size, size_t offset = 0) const override;
 
     VkBuffer GetBuffer() const noexcept { return m_buffer; }
 

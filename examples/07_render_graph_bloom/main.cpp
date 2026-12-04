@@ -6,6 +6,7 @@
 
 #include <iostream>
 #include <vector>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <algorithm>
@@ -387,7 +388,17 @@ int main() {
         auto compositePipeline = device.CreatePipeline(compositePipeDesc);
 
         // 9. Uniform Buffers
-        auto sceneUbo = device.CreateUniformBuffer<SceneUniforms>();
+        auto groundSceneUbo = device.CreateUniformBuffer<SceneUniforms>();
+        std::vector<Sunshine::UniformBuffer<SceneUniforms>> submeshUbos;
+        for (size_t i = 0; i < std::max<size_t>(1, model->GetSubmeshes().size()); ++i) {
+            submeshUbos.push_back(device.CreateUniformBuffer<SceneUniforms>());
+        }
+        std::array<Sunshine::UniformBuffer<SceneUniforms>, 4> orbUbos = {
+            device.CreateUniformBuffer<SceneUniforms>(),
+            device.CreateUniformBuffer<SceneUniforms>(),
+            device.CreateUniformBuffer<SceneUniforms>(),
+            device.CreateUniformBuffer<SceneUniforms>()
+        };
         auto brightUbo = device.CreateUniformBuffer<BrightParams>();
         auto blurDown1Ubo = device.CreateUniformBuffer<BlurParams>();
         auto blurDown2Ubo = device.CreateUniformBuffer<BlurParams>();
@@ -547,9 +558,9 @@ int main() {
                         ubo.lightColor = glm::vec3(1.0f, 0.95f, 0.9f);
                         ubo.ambientStrength = 0.05f;
                         ubo.emissiveFactor = glm::vec4(0.0f);
-                        sceneUbo.Update(ubo);
+                        groundSceneUbo.Update(ubo);
 
-                        passCmd.SetUniformBuffer(0, sceneUbo);
+                        passCmd.SetUniformBuffer(0, groundSceneUbo);
                         passCmd.SetTexture(1, groundAlbedo, groundSampler);
                         passCmd.SetTexture(2, defaultNormalMap, defaultSampler);
                         passCmd.SetTexture(3, groundMRMap, defaultSampler);
@@ -578,9 +589,9 @@ int main() {
                             ubo.lightColor = glm::vec3(1.0f, 0.95f, 0.9f);
                             ubo.ambientStrength = 0.05f;
                             ubo.emissiveFactor = glm::vec4(0.0f);
-                            sceneUbo.Update(ubo);
+                            submeshUbos[submeshIdx].Update(ubo);
 
-                            passCmd.SetUniformBuffer(0, sceneUbo);
+                            passCmd.SetUniformBuffer(0, submeshUbos[submeshIdx]);
 
                             auto albedoTex = (mat && mat->baseColorTexture) ? mat->baseColorTexture : model->defaultWhiteTexture;
                             auto normalTex = (mat && mat->normalTexture) ? mat->normalTexture : model->defaultNormalTexture;
@@ -620,7 +631,8 @@ int main() {
                         { glm::vec3(0.0f, 15.0f, 4.0f), -1.1f, 2.1f, 0.9f, std::numbers::pi_v<float> * 1.5f }  // Neon Emerald
                     };
 
-                    for (const auto& orb : orbs) {
+                    for (size_t orbIdx = 0; orbIdx < orbs.size(); ++orbIdx) {
+                        const auto& orb = orbs[orbIdx];
                         float angle = animTime * orb.speed + orb.phase;
                         glm::vec3 orbPos{
                             std::cos(angle) * orb.radius,
@@ -638,9 +650,9 @@ int main() {
                         ubo.lightColor = orb.color;
                         ubo.ambientStrength = 1.0f;
                         ubo.emissiveFactor = glm::vec4(orb.color, 4.0f); // High HDR boost!
-                        sceneUbo.Update(ubo);
+                        orbUbos[orbIdx].Update(ubo);
 
-                        passCmd.SetUniformBuffer(0, sceneUbo);
+                        passCmd.SetUniformBuffer(0, orbUbos[orbIdx]);
                         passCmd.SetTexture(1, defaultWhiteTex, defaultSampler);
                         passCmd.SetTexture(2, defaultNormalMap, defaultSampler);
                         passCmd.SetTexture(3, defaultWhiteTex, defaultSampler);

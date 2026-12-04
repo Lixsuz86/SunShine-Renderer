@@ -215,22 +215,42 @@ VulkanRHIPipeline::VulkanRHIPipeline(VulkanContext& context, VkRenderPass compat
     }
 
     // 10. Descriptor Set Layout & Pool
-    constexpr uint32_t MAX_SETS = 2; // Support double-buffering
     if (!desc.descriptorBindings.empty()) {
         std::vector<VkDescriptorSetLayoutBinding> bindings;
         bindings.reserve(desc.descriptorBindings.size());
+        std::vector<VkDescriptorBindingFlags> bindingFlags;
+        bindingFlags.reserve(desc.descriptorBindings.size());
+        bool hasArrayBinding = false;
+
+        uint32_t totalUBO = 0;
+        uint32_t totalSampler = 0;
+        uint32_t totalSSBO = 0;
+        uint32_t maxBindingIdx = 0;
 
         for (const auto& b : desc.descriptorBindings) {
+            maxBindingIdx = std::max(maxBindingIdx, b.binding);
             VkDescriptorSetLayoutBinding binding{};
             binding.binding = b.binding;
+            uint32_t descCount = b.count > 0 ? b.count : 1;
+            binding.descriptorCount = descCount;
+
+            VkDescriptorBindingFlags flags = 0;
+            if (descCount > 1) {
+                flags = VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT;
+                hasArrayBinding = true;
+            }
+            bindingFlags.push_back(flags);
+
             if (b.type == RHI::DescriptorType::UniformBuffer) {
                 binding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+                totalUBO += descCount;
             } else if (b.type == RHI::DescriptorType::StorageBuffer) {
                 binding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+                totalSSBO += descCount;
             } else {
                 binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                totalSampler += descCount;
             }
-            binding.descriptorCount = 1;
             binding.stageFlags = 0;
             if (b.stageFlags & RHI::ShaderStage::Vertex)   binding.stageFlags |= VK_SHADER_STAGE_VERTEX_BIT;
             if (b.stageFlags & RHI::ShaderStage::Fragment) binding.stageFlags |= VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -239,38 +259,55 @@ VulkanRHIPipeline::VulkanRHIPipeline(VulkanContext& context, VkRenderPass compat
             bindings.push_back(binding);
         }
 
+        VkDescriptorSetLayoutBindingFlagsCreateInfo flagsInfo{};
+        flagsInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO;
+        flagsInfo.bindingCount = static_cast<uint32_t>(bindingFlags.size());
+        flagsInfo.pBindingFlags = bindingFlags.data();
+
         VkDescriptorSetLayoutCreateInfo layoutInfo{};
         layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
         layoutInfo.bindingCount = static_cast<uint32_t>(bindings.size());
         layoutInfo.pBindings = bindings.data();
+        if (hasArrayBinding) {
+            layoutInfo.pNext = &flagsInfo;
+        }
 
         VK_CHECK(vkCreateDescriptorSetLayout(device, &layoutInfo, nullptr, &m_descriptorSetLayout));
 
+        constexpr uint32_t TOTAL_POOL_SETS = MAX_FRAMES * SETS_PER_FRAME;
         std::array<VkDescriptorPoolSize, 3> poolSizes{};
         poolSizes[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        poolSizes[0].descriptorCount = MAX_SETS * 10;
+        poolSizes[0].descriptorCount = TOTAL_POOL_SETS * std::max(1u, totalUBO);
         poolSizes[1].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        poolSizes[1].descriptorCount = MAX_SETS * 10;
+        poolSizes[1].descriptorCount = TOTAL_POOL_SETS * std::max(1u, totalSampler);
         poolSizes[2].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        poolSizes[2].descriptorCount = MAX_SETS * 10;
+        poolSizes[2].descriptorCount = TOTAL_POOL_SETS * std::max(1u, totalSSBO);
 
         VkDescriptorPoolCreateInfo poolInfo{};
         poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
         poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
         poolInfo.pPoolSizes = poolSizes.data();
-        poolInfo.maxSets = MAX_SETS;
+        poolInfo.maxSets = TOTAL_POOL_SETS;
 
         VK_CHECK(vkCreateDescriptorPool(device, &poolInfo, nullptr, &m_descriptorPool));
 
-        std::vector<VkDescriptorSetLayout> layouts(MAX_SETS, m_descriptorSetLayout);
+        std::vector<VkDescriptorSetLayout> layouts(TOTAL_POOL_SETS, m_descriptorSetLayout);
         VkDescriptorSetAllocateInfo allocInfo{};
         allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
         allocInfo.descriptorPool = m_descriptorPool;
-        allocInfo.descriptorSetCount = MAX_SETS;
+        allocInfo.descriptorSetCount = TOTAL_POOL_SETS;
         allocInfo.pSetLayouts = layouts.data();
 
-        m_descriptorSets.resize(MAX_SETS);
-        VK_CHECK(vkAllocateDescriptorSets(device, &allocInfo, m_descriptorSets.data()));
+        std::vector<VkDescriptorSet> allSets(TOTAL_POOL_SETS);
+        VK_CHECK(vkAllocateDescriptorSets(device, &allocInfo, allSets.data()));
+
+        for (uint32_t f = 0; f < MAX_FRAMES; ++f) {
+            m_frameStates[f].sets.assign(
+                allSets.begin() + f * SETS_PER_FRAME,
+                allSets.begin() + (f + 1) * SETS_PER_FRAME
+            );
+            m_frameStates[f].cachedBindings.resize(maxBindingIdx + 1);
+        }
     }
 
     // 11. Pipeline Layout
@@ -325,72 +362,125 @@ VulkanRHIPipeline::~VulkanRHIPipeline() {
     }
 }
 
-VkDescriptorSet VulkanRHIPipeline::GetDescriptorSet(uint32_t frameIndex) const {
-    if (m_descriptorSets.empty()) return VK_NULL_HANDLE;
-    return m_descriptorSets[frameIndex % m_descriptorSets.size()];
+void VulkanRHIPipeline::EnsureFrameReset(FrameDescriptorState& state, uint64_t frameGeneration) {
+    if (frameGeneration != 0 && state.lastFrameGen != frameGeneration) {
+        state.lastFrameGen = frameGeneration;
+        state.cursor = 0;
+        state.usedCurrentSet = false;
+        state.dirty = true;
+    }
+}
+
+VkDescriptorSet VulkanRHIPipeline::AcquireDescriptorSet(uint32_t frameIndex, uint64_t frameGeneration) {
+    if (m_descriptorSetLayout == VK_NULL_HANDLE) return VK_NULL_HANDLE;
+
+    std::lock_guard<std::mutex> lock(m_descriptorMutex);
+    auto& state = m_frameStates[frameIndex % MAX_FRAMES];
+    if (state.sets.empty()) return VK_NULL_HANDLE;
+
+    EnsureFrameReset(state, frameGeneration);
+
+    if (state.dirty) {
+        if (state.usedCurrentSet && state.cursor + 1 < state.sets.size()) {
+            state.cursor++;
+        }
+
+        VkDescriptorSet ds = state.sets[state.cursor];
+        std::vector<VkWriteDescriptorSet> writes;
+        writes.reserve(state.cachedBindings.size());
+
+        for (uint32_t b = 0; b < static_cast<uint32_t>(state.cachedBindings.size()); ++b) {
+            const auto& cb = state.cachedBindings[b];
+            if (!cb.valid) continue;
+
+            VkWriteDescriptorSet w{};
+            w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            w.dstSet = ds;
+            w.dstBinding = b;
+            w.dstArrayElement = 0;
+            w.descriptorType = cb.type;
+
+            if (cb.type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER || cb.type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) {
+                w.descriptorCount = 1;
+                w.pBufferInfo = &cb.bufferInfo;
+            } else {
+                w.descriptorCount = static_cast<uint32_t>(cb.imageInfos.size());
+                w.pImageInfo = cb.imageInfos.data();
+            }
+            writes.push_back(w);
+        }
+
+        if (!writes.empty()) {
+            vkUpdateDescriptorSets(m_context.GetDevice(), static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
+        }
+
+        state.dirty = false;
+        state.usedCurrentSet = true;
+        return ds;
+    }
+
+    return state.sets[state.cursor];
 }
 
 void VulkanRHIPipeline::UpdateUniformBuffer(uint32_t binding, VkBuffer buffer, VkDeviceSize offset, VkDeviceSize range, uint32_t frameIndex) {
-    if (m_descriptorSets.empty()) return;
-    VkDescriptorSet ds = GetDescriptorSet(frameIndex);
+    std::lock_guard<std::mutex> lock(m_descriptorMutex);
+    auto& state = m_frameStates[frameIndex % MAX_FRAMES];
+    if (binding >= state.cachedBindings.size()) return;
 
-    VkDescriptorBufferInfo bufferInfo{};
-    bufferInfo.buffer = buffer;
-    bufferInfo.offset = offset;
-    bufferInfo.range = range;
-
-    VkWriteDescriptorSet descriptorWrite{};
-    descriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    descriptorWrite.dstSet = ds;
-    descriptorWrite.dstBinding = binding;
-    descriptorWrite.dstArrayElement = 0;
-    descriptorWrite.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    descriptorWrite.descriptorCount = 1;
-    descriptorWrite.pBufferInfo = &bufferInfo;
-
-    vkUpdateDescriptorSets(m_context.GetDevice(), 1, &descriptorWrite, 0, nullptr);
+    auto& cb = state.cachedBindings[binding];
+    cb.valid = true;
+    cb.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    cb.bufferInfo.buffer = buffer;
+    cb.bufferInfo.offset = offset;
+    cb.bufferInfo.range = range;
+    state.dirty = true;
 }
 
 void VulkanRHIPipeline::UpdateStorageBuffer(uint32_t binding, VkBuffer buffer, VkDeviceSize offset, VkDeviceSize range, uint32_t frameIndex) {
-    if (m_descriptorSets.empty()) return;
-    VkDescriptorSet ds = GetDescriptorSet(frameIndex);
+    std::lock_guard<std::mutex> lock(m_descriptorMutex);
+    auto& state = m_frameStates[frameIndex % MAX_FRAMES];
+    if (binding >= state.cachedBindings.size()) return;
 
-    VkDescriptorBufferInfo bufferInfo{};
-    bufferInfo.buffer = buffer;
-    bufferInfo.offset = offset;
-    bufferInfo.range = range;
-
-    VkWriteDescriptorSet descriptorWrite{};
-    descriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    descriptorWrite.dstSet = ds;
-    descriptorWrite.dstBinding = binding;
-    descriptorWrite.dstArrayElement = 0;
-    descriptorWrite.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    descriptorWrite.descriptorCount = 1;
-    descriptorWrite.pBufferInfo = &bufferInfo;
-
-    vkUpdateDescriptorSets(m_context.GetDevice(), 1, &descriptorWrite, 0, nullptr);
+    auto& cb = state.cachedBindings[binding];
+    cb.valid = true;
+    cb.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    cb.bufferInfo.buffer = buffer;
+    cb.bufferInfo.offset = offset;
+    cb.bufferInfo.range = range;
+    state.dirty = true;
 }
 
 void VulkanRHIPipeline::UpdateTexture(uint32_t binding, VkImageView imageView, VkSampler sampler, uint32_t frameIndex) {
-    if (m_descriptorSets.empty()) return;
-    VkDescriptorSet ds = GetDescriptorSet(frameIndex);
+    std::lock_guard<std::mutex> lock(m_descriptorMutex);
+    auto& state = m_frameStates[frameIndex % MAX_FRAMES];
+    if (binding >= state.cachedBindings.size()) return;
 
-    VkDescriptorImageInfo imageInfo{};
-    imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    imageInfo.imageView = imageView;
-    imageInfo.sampler = sampler;
+    auto& cb = state.cachedBindings[binding];
+    cb.valid = true;
+    cb.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    cb.imageInfos.resize(1);
+    cb.imageInfos[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    cb.imageInfos[0].imageView = imageView;
+    cb.imageInfos[0].sampler = sampler;
+    state.dirty = true;
+}
 
-    VkWriteDescriptorSet descriptorWrite{};
-    descriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    descriptorWrite.dstSet = ds;
-    descriptorWrite.dstBinding = binding;
-    descriptorWrite.dstArrayElement = 0;
-    descriptorWrite.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    descriptorWrite.descriptorCount = 1;
-    descriptorWrite.pImageInfo = &imageInfo;
+void VulkanRHIPipeline::UpdateTextureArray(uint32_t binding, const std::vector<VkImageView>& imageViews, VkSampler sampler, uint32_t frameIndex) {
+    if (imageViews.empty()) return;
+    std::lock_guard<std::mutex> lock(m_descriptorMutex);
+    auto& state = m_frameStates[frameIndex % MAX_FRAMES];
+    if (binding >= state.cachedBindings.size()) return;
 
-    vkUpdateDescriptorSets(m_context.GetDevice(), 1, &descriptorWrite, 0, nullptr);
+    auto& cb = state.cachedBindings[binding];
+    cb.valid = true;
+    cb.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    cb.imageInfos.resize(imageViews.size());
+    for (size_t i = 0; i < imageViews.size(); ++i) {
+        cb.imageInfos[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        cb.imageInfos[i].imageView = imageViews[i];
+        cb.imageInfos[i].sampler = sampler;
+    }
+    state.dirty = true;
 }
 
 } // namespace Sunshine::Vulkan

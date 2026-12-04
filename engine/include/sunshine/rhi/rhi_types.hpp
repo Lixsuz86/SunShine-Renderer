@@ -13,7 +13,8 @@ enum class BufferUsage : uint32_t {
     Uniform     = 1 << 2,
     TransferSrc = 1 << 3,
     TransferDst = 1 << 4,
-    Storage     = 1 << 5
+    Storage     = 1 << 5,
+    Indirect    = 1 << 6
 };
 
 inline BufferUsage operator|(BufferUsage a, BufferUsage b) {
@@ -225,6 +226,15 @@ struct DescriptorBindingDesc {
     uint32_t binding{0};
     DescriptorType type{DescriptorType::UniformBuffer};
     ShaderStage stageFlags{ShaderStage::Vertex};
+    uint32_t count{1};
+};
+
+struct alignas(4) DrawIndexedIndirectCommand {
+    uint32_t indexCount{0};
+    uint32_t instanceCount{0};
+    uint32_t firstIndex{0};
+    int32_t  vertexOffset{0};
+    uint32_t firstInstance{0};
 };
 
 } // namespace Sunshine::RHI

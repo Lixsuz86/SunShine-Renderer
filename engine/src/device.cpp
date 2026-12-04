@@ -313,6 +313,8 @@ std::optional<FrameContext> Device::BeginFrame(SwapchainContext& swapchain) {
     VK_CHECK(vkResetFences(device, 1, &m_impl->inFlightFences[frameIdx]));
     VK_CHECK(vkResetCommandBuffer(m_impl->commandBuffers[frameIdx], 0));
 
+    m_impl->frameGeneration++;
+
     auto* cmdImpl = m_impl->commandContexts[frameIdx].get();
     cmdImpl->Begin(
         m_impl->commandBuffers[frameIdx],

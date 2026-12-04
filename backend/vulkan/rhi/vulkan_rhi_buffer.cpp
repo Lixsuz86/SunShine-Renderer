@@ -19,6 +19,7 @@ VulkanRHIBuffer::VulkanRHIBuffer(VulkanContext& context, const RHI::BufferDesc& 
     if (desc.usage & RHI::BufferUsage::Index)       usageFlags |= VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
     if (desc.usage & RHI::BufferUsage::Uniform)     usageFlags |= VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
     if (desc.usage & RHI::BufferUsage::Storage)     usageFlags |= VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+    if (desc.usage & RHI::BufferUsage::Indirect)    usageFlags |= VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
     if (desc.usage & RHI::BufferUsage::TransferSrc) usageFlags |= VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
     if (desc.usage & RHI::BufferUsage::TransferDst) usageFlags |= VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     bufferInfo.usage = usageFlags;
@@ -76,6 +77,16 @@ void VulkanRHIBuffer::UpdateData(const void* data, size_t size, size_t offset) {
         std::memcpy(static_cast<char*>(m_mappedData) + offset, data, size);
     } else {
         throw GraphicsException("Updating GPUOnly buffer without staging buffer is not supported yet!");
+    }
+}
+
+void VulkanRHIBuffer::ReadData(void* outData, size_t size, size_t offset) const {
+    if (offset + size > m_desc.size) {
+        throw GraphicsException("Buffer read out of bounds!");
+    }
+
+    if (m_mappedData && outData) {
+        std::memcpy(outData, static_cast<const char*>(m_mappedData) + offset, size);
     }
 }
 

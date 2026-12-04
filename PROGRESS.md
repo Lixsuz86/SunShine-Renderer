@@ -26,6 +26,7 @@ Bu belge, Sunshine Renderer motorunun geliştirilme sürecindeki tüm fazları, 
 | **Faz 9** | Compute Shader & Multi-threaded Command Recording | ✅ Tamamlandı | `build/Release/08_gpu_particles.exe` | 2026-11-07 |
 | **Faz 10** | Image-Based Lighting (IBL) & HDRI Skybox | ✅ Tamamlandı | `build/Release/09_ibl_skybox.exe` | 2026-11-14 |
 | **Faz 11** | Cascaded Shadow Maps (CSM) & Açık Dünya Gölgeleri | ✅ Tamamlandı | `build/Release/10_cascaded_shadows.exe` | 2026-11-20 |
+| **Faz 12** | GPU-Driven Rendering & Bindless Doku Mimarisi | ✅ Tamamlandı | `build/Release/11_gpu_driven.exe` | 2026-11-21 |
 
 ---
 
@@ -188,6 +189,32 @@ Bu belge, Sunshine Renderer motorunun geliştirilme sürecindeki tüm fazları, 
   - `Space`: Güneşin gökyüzündeki dairesel hareketini duraklatma / devam ettirme.
   - Fare ile dinamik kamera sürükleme, zoom kontrolleri ve pencere başlığında anlık FPS, ms, Draw Call ve kaskad durumu telemetrisi.
 - **Çıktı:** `build/Release/10_cascaded_shadows.exe`
+
+### 🔹 Faz 12: GPU-Driven Rendering & Bindless Doku Mimarisi
+- **Bindless Doku Mimarisi & Descriptor Indexing:**
+  - Vulkan 1.2+ `descriptorIndexing`, `shaderSampledImageArrayNonUniformIndexing`, `descriptorBindingPartiallyBound` ve `runtimeDescriptorArray` donanım yetenekleri devreye alındı.
+  - `DescriptorBindingDesc::count` alanı ile dizi boyutlandırma desteği getirildi (`count = 16`).
+  - `VulkanRHIPipeline` ve `VulkanRHICommandList` katmanlarına `UpdateTextureArray` ve `SetTextureArray` metotları eklenerek birden fazla dokunun tek bir descriptor slotuna bağlanması sağlandı.
+  - GLSL tarafında `#extension GL_EXT_nonuniform_qualifier : enable` ile materyaller `uTextures[nonuniformEXT(textureId)]` formatında dinamik ve sıfır descriptor switch maliyetiyle örneklendi.
+- **RHI & Engine Dolaylı Çizim (Indirect Draw) Altyapısı:**
+  - `BufferUsage::Indirect` (`VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT`) ve `struct DrawIndexedIndirectCommand` RHI katmanına entegre edildi.
+  - `RHICommandList::DrawIndexedIndirect` -> `vkCmdDrawIndexedIndirect` çağrısı gerçekleştirildi.
+  - `CommandContext::DrawIndexedIndirect(indirectBuffer)` API'si eklendi.
+  - `CommandContextImpl::ComputeBarrier()` içine `VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT` ve `VK_ACCESS_INDIRECT_COMMAND_READ_BIT` bayrakları eklenerek Compute Shader yazımları ile Indirect Draw okumaları arasında donanımsal senkronizasyon garantilendi.
+- **Compute Shader ile GPU Görüş Alanı Elemesi (Frustum Culling):**
+  - `cull.comp` Compute Shader'ı geliştirildi (256 workgroup boyutu).
+  - 50.000 göktaşının koordinat, ölçek ve rotasyon kuaterniyon verileri `AllInstancesBuffer` SSBO'sunda tutuldu.
+  - Kamera projeksiyonundan çıkarılan 6 normalleştirilmiş frustum düzlemine karşı sınırlayıcı küre (Bounding Sphere) testi uygulandı.
+  - Görünür olan objeler `atomicAdd(drawCommand.instanceCount, 1u)` ile anlık olarak sayıldı ve dönüşüm matrisleri doğrudan GPU'da hesaplanarak `VisibleInstancesBuffer` SSBO'suna yazıldı.
+- **16 Prosedürel Kaya & Mineral Dokusu:**
+  - Bazalt, Granit, Demir Cevheri, Bakır/Malahit, Kuvars Altın Damarı, Buz, Obsidyen, Olivin, Kükürt, Karbonlu Kondrit, Lapiz Lazuli, Ametist, Zincifre, Ay Tozu (Regolith), Yeşim Taşı ve Erimiş Magma çatlağı olmak üzere 16 farklı prosedürel doku üretildi.
+- **50.000 Göktaşlı Kozmik Asteroit Kuşağı Demosu (`11_gpu_driven`):**
+  - 50.000 bağımsız nesne, 16 farklı bindless doku ve rastgele PBR parametreleri (roughness, metallic, scale, orbit).
+  - Tüm sahne GPU Compute culling sonrasında **yalnızca 1 adet `DrawIndexedIndirect` çağrısıyla** çizildi.
+  - `F` Tuşu: GPU Frustum Culling açma/kapatma (Canlı A/B görünürlük testi).
+  - `Space` Tuşu: Kuşak yörünge hareketini duraklatma / devam ettirme.
+  - Pencere başlığında anlık telemetri: FPS, ms, Draw Call = 1, Görünür Obje Sayısı (örn. ~12.000) ve Elenen Obje Sayısı (örn. ~38.000).
+- **Çıktı:** `build/Release/11_gpu_driven.exe`
 
 
 ---

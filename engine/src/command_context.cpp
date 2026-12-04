@@ -17,6 +17,7 @@ void CommandContextImpl::Begin(VkCommandBuffer cmd, VkRenderPass rp, VkFramebuff
     framebuffer = fb;
     extent = ext;
     frameIndex = frameIdx;
+    frameGeneration = dev ? dev->frameGeneration : 0;
     deviceImpl = dev;
     passActive = false;
     isSecondaryPass = false;
@@ -24,6 +25,7 @@ void CommandContextImpl::Begin(VkCommandBuffer cmd, VkRenderPass rp, VkFramebuff
 
     rhiCommandList.SetCommandBuffer(cmd);
     rhiCommandList.SetFrameIndex(frameIdx);
+    rhiCommandList.SetFrameGeneration(frameGeneration);
 
     VkCommandBufferBeginInfo beginInfo{};
     beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -278,12 +280,12 @@ void CommandContextImpl::ComputeBarrier() {
     VkMemoryBarrier barrier{};
     barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
     barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
-    barrier.dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
+    barrier.dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_INDIRECT_COMMAND_READ_BIT;
 
     vkCmdPipelineBarrier(
         commandBuffer,
         VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-        VK_PIPELINE_STAGE_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT,
+        VK_PIPELINE_STAGE_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
         0,
         1, &barrier,
         0, nullptr,
@@ -291,11 +293,12 @@ void CommandContextImpl::ComputeBarrier() {
     );
 }
 
-void SecondaryCommandContextImpl::Begin(VkCommandBuffer cmd, VkRenderPass rp, VkFramebuffer fb, uint32_t frameIdx, VkExtent2D ext) {
+void SecondaryCommandContextImpl::Begin(VkCommandBuffer cmd, VkRenderPass rp, VkFramebuffer fb, uint32_t frameIdx, VkExtent2D ext, uint64_t frameGen) {
     commandBuffer = cmd;
     frameIndex = frameIdx;
     rhiCommandList.SetCommandBuffer(cmd);
     rhiCommandList.SetFrameIndex(frameIdx);
+    rhiCommandList.SetFrameGeneration(frameGen);
 
     VkCommandBufferInheritanceInfo inheritanceInfo{};
     inheritanceInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_INFO;
@@ -348,7 +351,7 @@ void CommandContextImpl::RecordParallel(WorkerThreadPool& pool, size_t batchCoun
         VK_CHECK(vkAllocateCommandBuffers(device, &allocInfo, &batches[i].cmd));
 
         batches[i].impl = std::make_unique<SecondaryCommandContextImpl>();
-        batches[i].impl->Begin(batches[i].cmd, renderPass, framebuffer, frameIndex, extent);
+        batches[i].impl->Begin(batches[i].cmd, renderPass, framebuffer, frameIndex, extent, frameGeneration);
     }
 
     pool.ParallelFor(batchCount, [&](size_t batchIndex, size_t threadId) {
@@ -435,6 +438,19 @@ void CommandContextImpl::SetTexture(uint32_t binding, const Texture& texture, co
     rhiCommandList.SetTexture(binding, *rhiTex, *rhiSampler);
 }
 
+void CommandContextImpl::SetTextureArray(uint32_t binding, const std::vector<Texture>& textures, const Sampler& sampler) {
+    EnsurePassActive();
+    auto rhiSampler = sampler.GetRHISampler();
+    if (!rhiSampler) throw GraphicsException("Invalid Sampler passed to SetTextureArray!");
+    std::vector<std::shared_ptr<RHI::IRHITexture>> rhiTextures;
+    rhiTextures.reserve(textures.size());
+    for (const auto& t : textures) {
+        auto rhiTex = t.GetRHITexture();
+        if (rhiTex) rhiTextures.push_back(rhiTex);
+    }
+    rhiCommandList.SetTextureArray(binding, rhiTextures, *rhiSampler);
+}
+
 void CommandContextImpl::SetViewport(float x, float y, float width, float height, float minDepth, float maxDepth) {
     EnsurePassActive();
     rhiCommandList.SetViewport(x, y, width, height, minDepth, maxDepth);
@@ -453,6 +469,12 @@ void CommandContextImpl::Draw(uint32_t vertexCount, uint32_t instanceCount, uint
 void CommandContextImpl::DrawIndexed(uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t firstInstance) {
     EnsurePassActive();
     rhiCommandList.DrawIndexed(indexCount, instanceCount, firstIndex, vertexOffset, firstInstance);
+}
+
+void CommandContextImpl::DrawIndexedIndirect(std::shared_ptr<RHI::IRHIBuffer> buffer, uint64_t offset, uint32_t drawCount, uint32_t stride) {
+    EnsurePassActive();
+    if (!buffer) throw GraphicsException("Invalid buffer passed to DrawIndexedIndirect!");
+    rhiCommandList.DrawIndexedIndirect(*buffer, offset, drawCount, stride);
 }
 
 void CommandContextImpl::Draw(const Pipeline& pipeline, const VertexBuffer& vertexBuffer, uint32_t vertexCount) {
@@ -614,6 +636,11 @@ void CommandContext::SetTexture(uint32_t binding, const Texture& texture, const 
     m_impl->SetTexture(binding, texture, sampler);
 }
 
+void CommandContext::SetTextureArray(uint32_t binding, const std::vector<Texture>& textures, const Sampler& sampler) {
+    if (!m_impl) throw GraphicsException("Invalid or moved CommandContext called!");
+    m_impl->SetTextureArray(binding, textures, sampler);
+}
+
 void CommandContext::SetViewport(float x, float y, float width, float height, float minDepth, float maxDepth) {
     if (!m_impl) throw GraphicsException("Invalid or moved CommandContext called!");
     m_impl->SetViewport(x, y, width, height, minDepth, maxDepth);
@@ -632,6 +659,11 @@ void CommandContext::Draw(uint32_t vertexCount, uint32_t instanceCount, uint32_t
 void CommandContext::DrawIndexed(uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t firstInstance) {
     if (!m_impl) throw GraphicsException("Invalid or moved CommandContext called!");
     m_impl->DrawIndexed(indexCount, instanceCount, firstIndex, vertexOffset, firstInstance);
+}
+
+void CommandContext::DrawIndexedIndirectRaw(std::shared_ptr<RHI::IRHIBuffer> buffer, uint64_t offset, uint32_t drawCount, uint32_t stride) {
+    if (!m_impl) throw GraphicsException("Invalid or moved CommandContext called!");
+    m_impl->DrawIndexedIndirect(buffer, offset, drawCount, stride);
 }
 
 void CommandContext::Draw(const Pipeline& pipeline, const VertexBuffer& vertexBuffer, uint32_t vertexCount) {

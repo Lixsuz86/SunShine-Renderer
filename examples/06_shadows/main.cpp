@@ -259,8 +259,16 @@ int main() {
         auto scenePipeline = device.CreatePipeline(scenePipeDesc);
 
         // 7. Uniform Buffers
-        auto shadowUbo = device.CreateUniformBuffer<ShadowUBO>();
-        auto sceneUbo = device.CreateUniformBuffer<SceneUBO>();
+        auto groundShadowUbo = device.CreateUniformBuffer<ShadowUBO>();
+        std::vector<Sunshine::UniformBuffer<ShadowUBO>> submeshShadowUbos;
+        for (size_t i = 0; i < std::max<size_t>(1, model->GetSubmeshes().size()); ++i) {
+            submeshShadowUbos.push_back(device.CreateUniformBuffer<ShadowUBO>());
+        }
+        auto groundSceneUbo = device.CreateUniformBuffer<SceneUBO>();
+        std::vector<Sunshine::UniformBuffer<SceneUBO>> submeshSceneUbos;
+        for (size_t i = 0; i < std::max<size_t>(1, model->GetSubmeshes().size()); ++i) {
+            submeshSceneUbos.push_back(device.CreateUniformBuffer<SceneUBO>());
+        }
 
         auto startTime = std::chrono::high_resolution_clock::now();
         float sunAngle = 0.8f;
@@ -349,9 +357,9 @@ int main() {
                     ShadowUBO ubo{};
                     ubo.lightSpaceMatrix = lightSpaceMatrix;
                     ubo.modelMatrix = worldMat;
-                    shadowUbo.Update(ubo);
+                    submeshShadowUbos[submeshIdx].Update(ubo);
 
-                    cmd.SetUniformBuffer(0, shadowUbo);
+                    cmd.SetUniformBuffer(0, submeshShadowUbos[submeshIdx]);
                     cmd.SetVertexBuffer(0, submesh.vertexBuffer);
                     cmd.SetIndexBuffer(submesh.indexBuffer);
                     cmd.DrawIndexed(submesh.indexCount);
@@ -371,9 +379,9 @@ int main() {
                 ShadowUBO ubo{};
                 ubo.lightSpaceMatrix = lightSpaceMatrix;
                 ubo.modelMatrix = glm::mat4(1.0f);
-                shadowUbo.Update(ubo);
+                groundShadowUbo.Update(ubo);
 
-                cmd.SetUniformBuffer(0, shadowUbo);
+                cmd.SetUniformBuffer(0, groundShadowUbo);
                 cmd.SetVertexBuffer(0, groundVBO);
                 cmd.SetIndexBuffer(groundIBO);
                 cmd.DrawIndexed(static_cast<uint32_t>(groundIndices.size()));
@@ -402,9 +410,9 @@ int main() {
                 sceneData.lightIntensity = 3.2f;
                 sceneData.lightColor = glm::vec3(1.0f, 0.95f, 0.88f); // Warm sunlight
                 sceneData.ambientStrength = 0.08f;
-                sceneUbo.Update(sceneData);
+                groundSceneUbo.Update(sceneData);
 
-                cmd.SetUniformBuffer(0, sceneUbo);
+                cmd.SetUniformBuffer(0, groundSceneUbo);
                 cmd.SetTexture(1, groundAlbedo, groundSampler);
                 cmd.SetTexture(2, defaultNormalMap, defaultSampler);
                 cmd.SetTexture(3, groundMRMap, defaultSampler);
@@ -434,9 +442,9 @@ int main() {
                     sceneData.lightIntensity = 3.2f;
                     sceneData.lightColor = glm::vec3(1.0f, 0.95f, 0.88f);
                     sceneData.ambientStrength = 0.08f;
-                    sceneUbo.Update(sceneData);
+                    submeshSceneUbos[submeshIdx].Update(sceneData);
 
-                    cmd.SetUniformBuffer(0, sceneUbo);
+                    cmd.SetUniformBuffer(0, submeshSceneUbos[submeshIdx]);
 
                     auto albedoTex = (mat && mat->baseColorTexture) ? mat->baseColorTexture : model->defaultWhiteTexture;
                     auto normalTex = (mat && mat->normalTexture) ? mat->normalTexture : model->defaultNormalTexture;

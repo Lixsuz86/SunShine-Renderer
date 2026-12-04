@@ -3,7 +3,7 @@
 > **"OpenGL Simplicity, Vulkan Performance."**  
 > A high-performance, frameworkless modern C++20 3D graphics engine and Render Hardware Interface (RHI) built on pure Vulkan.
 
-[![Release](https://img.shields.io/badge/Release-v1.2.0-green.svg)](https://github.com/Lixsuz86/SunShine-Renderer/releases/tag/v1.2.0)
+[![Release](https://img.shields.io/badge/Release-v1.3.0-green.svg)](https://github.com/Lixsuz86/SunShine-Renderer/releases/tag/v1.3.0)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE-MIT)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE-APACHE)
 [![Standard](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.wikipedia.org/wiki/C%2B%2B20)
@@ -88,6 +88,13 @@ Sunshine's public API is completely insulated from driver internals:
 - **Smooth 20% Blend Band:** Smooth interpolation across cascade boundaries eliminating sharp resolution seams.
 - **Hardware Instancing:** Colonnades, monoliths, and spheres batched into 3 instanced draw calls with zero descriptor thrashing.
 
+### 🪐 10. GPU-Driven Rendering & Bindless Texture Architecture
+- **Bindless Descriptor Indexing:** Vulkan 1.2+ `descriptorIndexing`, `shaderSampledImageArrayNonUniformIndexing`, `descriptorBindingPartiallyBound` and `runtimeDescriptorArray`. All textures bound to a single descriptor array (`sampler2D uTextures[16]`) sampled dynamically via `nonuniformEXT(textureId)` without descriptor set rebinding.
+- **Compute Frustum Culling:** 50,000 bounding spheres evaluated against 6 camera frustum planes inside a high-throughput compute shader (`cull.comp`, 256 threads/workgroup).
+- **GPU-Driven Indirect Draw:** `vkCmdDrawIndexedIndirect` with `DrawIndexedIndirectCommand`. Visible instances dynamically appended via `atomicAdd` on GPU, executing the entire 50,000 asteroid belt in **1 single indirect draw call**.
+- **Hardware Barrier Synchronization:** `ComputeToGraphicsBarrier()` synchronizes compute writes to vertex attribute reads and `DRAW_INDIRECT` command reads.
+- **Real-Time Culling Telemetry:** Real-time frustum culling toggle (`F` key), orbit pause (`Space`), and instant visible vs. culled instance count telemetry.
+
 ---
 
 ## 💻 Quick Code Example
@@ -135,7 +142,7 @@ int main() {
 
 ## 🎮 Interactive Demos Showcase
 
-Sunshine Renderer ships with 11 progressive, fully interactive examples:
+Sunshine Renderer ships with 12 progressive, fully interactive examples:
 
 | Executable | Highlight / Milestone | Controls |
 |:---|:---|:---|
@@ -150,6 +157,7 @@ Sunshine Renderer ships with 11 progressive, fully interactive examples:
 | **`08_gpu_particles.exe`** | 131,072 GPU Particles, Compute SSBO, Multi-threaded recording | `1/2/3` modes, `T` toggles multi-threading |
 | **`09_ibl_skybox.exe`** | Image-Based Lighting, HDRI skybox, diffuse/specular irradiance | `H` toggles helmet/spheres, `1` IBL, `2` Sun |
 | **`10_cascaded_shadows.exe`** | 4-Cascade CSM, open-world 150m shadows, texel snapping, blend band | `C` debug colors, `B` blend band, `Space` sun orbit |
+| **`11_gpu_driven.exe`** | 50,000 Asteroids, Compute Frustum Culling, 1 Indirect Draw Call, 16 Bindless Textures | `F` toggles culling, `Space` pauses orbit, Mouse orbit/zoom |
 
 ---
 
@@ -169,6 +177,7 @@ Sunshine Renderer/
 │   │   ├── compute_pipeline.hpp   # Compute pipeline abstraction
 │   │   ├── thread_pool.hpp        # Modern C++20 worker thread pool
 │   │   ├── shadow_map.hpp         # Real-time shadow map target
+│   │   ├── cascaded_shadow_map.hpp # Cascaded shadow map target
 │   │   └── model.hpp              # glTF 2.0 asset & scene graph loader
 │   └── src/                       # Engine implementation (PIMPL)
 ├── backend/                       # Low-Level Driver Implementations
@@ -178,7 +187,7 @@ Sunshine Renderer/
 │       └── vulkan_swapchain.hpp   # Double/triple buffering swapchain
 ├── assets/                        # 3D Models, textures, and demo assets
 │   └── models/                    # Khronos DamagedHelmet.glb
-├── examples/                      # 9 Complete progressive standalone examples
+├── examples/                      # 12 Complete progressive standalone examples
 │   ├── 00_clear_screen/
 │   ├── 01_triangle/
 │   ├── 02_textured_model/
@@ -189,7 +198,8 @@ Sunshine Renderer/
 │   ├── 07_render_graph_bloom/
 │   ├── 08_gpu_particles/
 │   ├── 09_ibl_skybox/
-│   └── 10_cascaded_shadows/
+│   ├── 10_cascaded_shadows/
+│   └── 11_gpu_driven/
 ├── tools/                         # Offline and runtime glslang compilation tools
 ├── PROGRESS.md                    # Comprehensive development log across all phases
 ├── ROADMAP2.md                    # Roadmap 2.0 architectural records

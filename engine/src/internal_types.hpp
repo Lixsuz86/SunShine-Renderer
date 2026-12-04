@@ -32,7 +32,7 @@ struct SecondaryCommandContextImpl {
     Vulkan::VulkanRHICommandList rhiCommandList;
     uint32_t frameIndex{0};
 
-    void Begin(VkCommandBuffer cmd, VkRenderPass rp, VkFramebuffer fb, uint32_t frameIdx, VkExtent2D ext);
+    void Begin(VkCommandBuffer cmd, VkRenderPass rp, VkFramebuffer fb, uint32_t frameIdx, VkExtent2D ext, uint64_t frameGen = 0);
     void End();
 };
 
@@ -42,6 +42,7 @@ struct CommandContextImpl {
     VkFramebuffer framebuffer{VK_NULL_HANDLE};
     VkExtent2D extent{0, 0};
     uint32_t frameIndex{0};
+    uint64_t frameGeneration{0};
     struct DeviceImpl* deviceImpl{nullptr};
     bool passActive{false};
     bool isSecondaryPass{false};
@@ -72,10 +73,12 @@ struct CommandContextImpl {
     void SetIndexBuffer(const IndexBuffer& indexBuffer, uint64_t offset);
     void SetUniformBufferRaw(uint32_t binding, std::shared_ptr<RHI::IRHIBuffer> buffer, size_t size, size_t offset);
     void SetTexture(uint32_t binding, const Texture& texture, const Sampler& sampler);
+    void SetTextureArray(uint32_t binding, const std::vector<Texture>& textures, const Sampler& sampler);
     void SetViewport(float x, float y, float width, float height, float minDepth, float maxDepth);
     void SetScissor(int32_t x, int32_t y, uint32_t width, uint32_t height);
     void Draw(uint32_t vertexCount, uint32_t instanceCount, uint32_t firstVertex, uint32_t firstInstance);
     void DrawIndexed(uint32_t indexCount, uint32_t instanceCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t firstInstance);
+    void DrawIndexedIndirect(std::shared_ptr<RHI::IRHIBuffer> buffer, uint64_t offset, uint32_t drawCount, uint32_t stride);
     void Draw(const Pipeline& pipeline, const VertexBuffer& vertexBuffer, uint32_t vertexCount);
     void DrawIndexed(const Pipeline& pipeline, const VertexBuffer& vertexBuffer, const IndexBuffer& indexBuffer, uint32_t indexCount);
 
@@ -171,6 +174,7 @@ struct DeviceImpl {
     std::vector<std::unique_ptr<CommandContextImpl>> commandContexts;
 
     uint32_t currentFrame{0};
+    uint64_t frameGeneration{0};
     SwapchainContextImpl* activeSwapchain{nullptr};
 
     std::mutex poolMutex;

@@ -52,10 +52,12 @@ size_t VulkanRHIDevice::HashPipelineDesc(const RHI::PipelineDesc& desc) {
     hashCombine(desc.depthStencil.depthTestEnable ? 1 : 0);
     hashCombine(desc.depthStencil.depthWriteEnable ? 1 : 0);
     hashCombine(static_cast<size_t>(desc.depthStencil.depthCompareOp));
+    hashCombine(desc.colorAttachmentCount);
     for (const auto& b : desc.descriptorBindings) {
         hashCombine(b.binding);
         hashCombine(static_cast<size_t>(b.type));
         hashCombine(static_cast<size_t>(b.stageFlags));
+        hashCombine(b.count);
     }
 
     return hash;

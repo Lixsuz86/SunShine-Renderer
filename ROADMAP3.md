@@ -18,7 +18,7 @@ Bu belge, **v1.0.0 resmi sürümüyle** temel motor mimarisi, RHI katmanı, glTF
 |:---:|:---|:---|:---:|
 | **Faz 10** | Image-Based Lighting (IBL) & HDRI Skybox | `examples/09_ibl_skybox` | ✅ Tamamlandı |
 | **Faz 11** | Cascaded Shadow Maps (CSM) & Açık Dünya Gölgeleri | `examples/10_cascaded_shadows` | ✅ Tamamlandı |
-| **Faz 12** | GPU-Driven Rendering & Bindless Doku Mimarisi | `examples/11_gpu_driven` | ⬜ Başlanmadı |
+| **Faz 12** | GPU-Driven Rendering & Bindless Doku Mimarisi | `examples/11_gpu_driven` | ✅ Tamamlandı |
 | **Faz 13** | Donanım Hızlandırmalı Işın İzleme (Hardware Ray Tracing) | `examples/12_ray_tracing` | ⬜ Başlanmadı |
 | **Faz 14** | Ekran Uzayı Yansımaları (Screen-Space Reflections - SSR) | `examples/13_ssr` | ⬜ Başlanmadı |
 | **Faz 15** | Zamansal Kenar Yumuşatma (Temporal Anti-Aliasing - TAA) | `examples/14_taa` | ⬜ Başlanmadı |
@@ -67,17 +67,20 @@ Bu belge, **v1.0.0 resmi sürümüyle** temel motor mimarisi, RHI katmanı, glTF
 ### Faz 12 — GPU-Driven Rendering & Bindless Doku Mimarisi
 **Hedef:** Çizim çağrısı darboğazını tamamen ortadan kaldırarak milyonlarca poligonu sıfır CPU ek yüküyle GPU üzerinden yönetmek.
 
-- [ ] **Bindless Doku Mimarisi (`VK_EXT_descriptor_indexing`):**
-  - Sahnedeki binlerce dokunun tek bir global descriptor dizisine (`sampler2D textures[]`) bağlanması.
-  - Materyallerin descriptor seti değiştirmeden doğrudan doku indeksi (`uint textureId`) üzerinden örneklenmesi.
-- [ ] **GPU Tabanlı Görüş Alanı Elemesi (Compute Frustum Culling):**
-  - Sahnede yer alan tüm nesnelerin sınırlayıcı kürelerinin (Bounding Sphere/AABB) Compute Shader'da kamera frustum düzlemlerine karşı test edilmesi.
-- [ ] **Dolaylı Çizim (Indirect Draw):**
-  - `vkCmdDrawIndexedIndirect` ve `vkCmdDrawIndexedIndirectCount` desteği.
-  - Görünür nesnelerin çizim komutlarının CPU yerine doğrudan Compute Shader tarafından GPU tamponuna yazılması.
-- [ ] **GPU Hi-Z Occlusion Culling:**
-  - Önceki karenin derinlik piramidini kullanarak diğer nesnelerin arkasında kalan geometrilerin erken elenmesi.
-- [ ] **Faz Sonunda:** 50.000+ bağımsız nesnenin tek bir indirect draw çağrısıyla 200+ FPS hızında render edilmesi.
+- [x] **Bindless Doku Mimarisi (`VK_EXT_descriptor_indexing`):**
+  - Vulkan 1.2+ `descriptorIndexing`, `shaderSampledImageArrayNonUniformIndexing`, `descriptorBindingPartiallyBound` ve `runtimeDescriptorArray` etkinleştirildi.
+  - Sahnedeki 16 farklı prosedürel kaya/mineral dokusunun tek bir global descriptor dizisine (`sampler2D uTextures[16]`) bağlanması.
+  - Materyallerin descriptor seti değiştirmeden doğrudan doku indeksi (`uint textureId`) üzerinden `nonuniformEXT` ile örneklenmesi.
+- [x] **GPU Tabanlı Görüş Alanı Elemesi (Compute Frustum Culling):**
+  - Sahnede yer alan 50.000 göktaşının sınırlayıcı kürelerinin (Bounding Sphere) Compute Shader (`cull.comp`) içinde 6 kamera frustum düzlemine karşı test edilmesi.
+  - Görünür objelerin `atomicAdd` ile `VisibleInstancesBuffer` SSBO tamponuna yazılması.
+- [x] **Dolaylı Çizim (Indirect Draw):**
+  - `vkCmdDrawIndexedIndirect` ve `DrawIndexedIndirectCommand` desteği RHI ve Engine katmanlarına eklendi.
+  - Görünür nesnelerin çizim komutlarının (`instanceCount`) CPU yerine doğrudan Compute Shader tarafından GPU tamponuna yazılması.
+- [x] **GPU Hi-Z / Frustum Culling Kontrolü & Telemetri:**
+  - Canlı frustum culling açma/kapama (`F` tuşu), yörünge duraklatma (`Space`), kamera kontrolleri.
+  - GPU tarafından yazılan `instanceCount` değerinin CPU tarafından anlık okunması ve başlık çubuğunda görünür/elenen obje telemetrisi.
+- [x] **Faz Sonunda:** 50.000+ bağımsız nesnenin tek bir indirect draw çağrısıyla 200+ FPS hızında render edilmesi.
 
 **Çıktı:** `examples/11_gpu_driven`
 

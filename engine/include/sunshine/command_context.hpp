@@ -64,12 +64,19 @@ public:
     }
 
     void SetTexture(uint32_t binding, const Texture& texture, const Sampler& sampler);
+    void SetTextureArray(uint32_t binding, const std::vector<Texture>& textures, const Sampler& sampler);
 
     void SetViewport(float x, float y, float width, float height, float minDepth = 0.0f, float maxDepth = 1.0f);
     void SetScissor(int32_t x, int32_t y, uint32_t width, uint32_t height);
 
     void Draw(uint32_t vertexCount, uint32_t instanceCount = 1, uint32_t firstVertex = 0, uint32_t firstInstance = 0);
     void DrawIndexed(uint32_t indexCount, uint32_t instanceCount = 1, uint32_t firstIndex = 0, int32_t vertexOffset = 0, uint32_t firstInstance = 0);
+    
+    template<typename T>
+    void DrawIndexedIndirect(const StorageBuffer<T>& buffer, uint64_t offset = 0, uint32_t drawCount = 1, uint32_t stride = sizeof(RHI::DrawIndexedIndirectCommand)) {
+        DrawIndexedIndirectRaw(buffer.GetRHIBuffer(), offset, drawCount, stride);
+    }
+    void DrawIndexedIndirectRaw(std::shared_ptr<RHI::IRHIBuffer> buffer, uint64_t offset = 0, uint32_t drawCount = 1, uint32_t stride = sizeof(RHI::DrawIndexedIndirectCommand));
 
     // Convenience draw helpers
     void Draw(const Pipeline& pipeline, const VertexBuffer& vertexBuffer, uint32_t vertexCount);
