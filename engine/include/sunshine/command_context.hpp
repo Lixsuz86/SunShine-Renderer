@@ -20,6 +20,7 @@ class WorkerThreadPool;
 
 namespace Internal {
     struct CommandContextImpl;
+    struct RayTracingSceneImpl;
 }
 
 class CommandContext {
@@ -47,6 +48,7 @@ public:
     void SetStorageBuffer(uint32_t binding, const StorageBuffer<T>& sbo) {
         SetStorageBufferRaw(binding, sbo.GetRHIBuffer(), sbo.GetSize(), 0);
     }
+    void SetStorageImage(uint32_t binding, const Texture& texture);
     void Dispatch(uint32_t groupCountX, uint32_t groupCountY = 1, uint32_t groupCountZ = 1);
     void ComputeToGraphicsBarrier();
 
@@ -89,6 +91,8 @@ public:
 private:
     friend class Device;
     friend class FrameContext;
+    friend class RayTracingScene;
+    friend struct Internal::RayTracingSceneImpl;
     explicit CommandContext(Internal::CommandContextImpl* impl);
 
     Internal::CommandContextImpl* m_impl{nullptr};

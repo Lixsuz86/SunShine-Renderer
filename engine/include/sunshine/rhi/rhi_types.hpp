@@ -8,13 +8,17 @@
 namespace Sunshine::RHI {
 
 enum class BufferUsage : uint32_t {
-    Vertex      = 1 << 0,
-    Index       = 1 << 1,
-    Uniform     = 1 << 2,
-    TransferSrc = 1 << 3,
-    TransferDst = 1 << 4,
-    Storage     = 1 << 5,
-    Indirect    = 1 << 6
+    Vertex                     = 1 << 0,
+    Index                      = 1 << 1,
+    Uniform                    = 1 << 2,
+    TransferSrc                = 1 << 3,
+    TransferDst                = 1 << 4,
+    Storage                    = 1 << 5,
+    Indirect                   = 1 << 6,
+    ShaderDeviceAddress        = 1 << 7,
+    AccelerationStructureStorage = 1 << 8,
+    AccelerationStructureInput   = 1 << 9,
+    ShaderBindingTable         = 1 << 10
 };
 
 inline BufferUsage operator|(BufferUsage a, BufferUsage b) {
@@ -43,9 +47,13 @@ enum class IndexType {
 };
 
 enum class ShaderStage : uint32_t {
-    Vertex   = 1 << 0,
-    Fragment = 1 << 1,
-    Compute  = 1 << 2
+    Vertex     = 1 << 0,
+    Fragment   = 1 << 1,
+    Compute    = 1 << 2,
+    RayGen     = 1 << 3,
+    ClosestHit = 1 << 4,
+    Miss       = 1 << 5,
+    AnyHit     = 1 << 6
 };
 
 inline ShaderStage operator|(ShaderStage a, ShaderStage b) {
@@ -181,6 +189,7 @@ struct TextureDesc {
     uint32_t mipLevels{1};
     uint32_t arrayLayers{1};
     bool isRenderTarget{false};
+    bool isStorage{false};
     std::string debugName;
 };
 
@@ -219,7 +228,9 @@ struct SamplerDesc {
 enum class DescriptorType {
     UniformBuffer,
     CombinedImageSampler,
-    StorageBuffer
+    StorageBuffer,
+    StorageImage,
+    AccelerationStructure
 };
 
 struct DescriptorBindingDesc {

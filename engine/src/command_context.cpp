@@ -4,6 +4,8 @@
 #include "sunshine/render_target.hpp"
 #include "internal_types.hpp"
 #include "backend/vulkan/rhi/vulkan_rhi_buffer.hpp"
+#include "backend/vulkan/rhi/vulkan_rhi_texture.hpp"
+#include "backend/vulkan/rhi/vulkan_rhi_sampler.hpp"
 #include "sunshine/error.hpp"
 #include <array>
 
@@ -247,6 +249,17 @@ void CommandContextImpl::SetStorageBufferRaw(uint32_t binding, std::shared_ptr<R
     }
 }
 
+void CommandContextImpl::SetStorageImage(uint32_t binding, const Texture& texture) {
+    auto rhiTex = texture.GetRHITexture();
+    if (!rhiTex) throw GraphicsException("Invalid Texture passed to SetStorageImage!");
+    auto* vkTex = dynamic_cast<Vulkan::VulkanRHITexture*>(rhiTex.get());
+    if (!vkTex) return;
+
+    if (currentComputePipeline) {
+        currentComputePipeline->UpdateStorageImage(binding, vkTex->GetImageView(), frameIndex);
+    }
+}
+
 void CommandContextImpl::Dispatch(uint32_t groupCountX, uint32_t groupCountY, uint32_t groupCountZ) {
     if (!isRecording) {
         throw GraphicsException("Cannot dispatch compute outside active recording!");
@@ -431,10 +444,20 @@ void CommandContextImpl::SetUniformBufferRaw(uint32_t binding, std::shared_ptr<R
 }
 
 void CommandContextImpl::SetTexture(uint32_t binding, const Texture& texture, const Sampler& sampler) {
-    EnsurePassActive();
     auto rhiTex = texture.GetRHITexture();
     auto rhiSampler = sampler.GetRHISampler();
     if (!rhiTex || !rhiSampler) throw GraphicsException("Invalid Texture or Sampler passed to SetTexture!");
+
+    if (currentComputePipeline) {
+        auto* vkTex = dynamic_cast<Vulkan::VulkanRHITexture*>(rhiTex.get());
+        auto* vkSampler = dynamic_cast<Vulkan::VulkanRHISampler*>(rhiSampler.get());
+        if (vkTex && vkSampler) {
+            currentComputePipeline->UpdateTexture(binding, vkTex->GetImageView(), vkSampler->GetSampler(), frameIndex);
+        }
+        return;
+    }
+
+    EnsurePassActive();
     rhiCommandList.SetTexture(binding, *rhiTex, *rhiSampler);
 }
 
@@ -599,6 +622,11 @@ void CommandContext::SetComputePipeline(const ComputePipeline& pipeline) {
 void CommandContext::SetStorageBufferRaw(uint32_t binding, std::shared_ptr<RHI::IRHIBuffer> buffer, size_t size, size_t offset) {
     if (!m_impl) throw GraphicsException("Invalid or moved CommandContext called!");
     m_impl->SetStorageBufferRaw(binding, buffer, size, offset);
+}
+
+void CommandContext::SetStorageImage(uint32_t binding, const Texture& texture) {
+    if (!m_impl) throw GraphicsException("Invalid or moved CommandContext called!");
+    m_impl->SetStorageImage(binding, texture);
 }
 
 void CommandContext::Dispatch(uint32_t groupCountX, uint32_t groupCountY, uint32_t groupCountZ) {

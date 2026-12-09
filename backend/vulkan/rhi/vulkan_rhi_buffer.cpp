@@ -18,10 +18,14 @@ VulkanRHIBuffer::VulkanRHIBuffer(VulkanContext& context, const RHI::BufferDesc& 
     if (desc.usage & RHI::BufferUsage::Vertex)      usageFlags |= VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
     if (desc.usage & RHI::BufferUsage::Index)       usageFlags |= VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
     if (desc.usage & RHI::BufferUsage::Uniform)     usageFlags |= VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
-    if (desc.usage & RHI::BufferUsage::Storage)     usageFlags |= VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
-    if (desc.usage & RHI::BufferUsage::Indirect)    usageFlags |= VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
-    if (desc.usage & RHI::BufferUsage::TransferSrc) usageFlags |= VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-    if (desc.usage & RHI::BufferUsage::TransferDst) usageFlags |= VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    if (desc.usage & RHI::BufferUsage::Storage)                      usageFlags |= VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+    if (desc.usage & RHI::BufferUsage::Indirect)                     usageFlags |= VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
+    if (desc.usage & RHI::BufferUsage::ShaderDeviceAddress)          usageFlags |= VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    if (desc.usage & RHI::BufferUsage::AccelerationStructureStorage) usageFlags |= VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    if (desc.usage & RHI::BufferUsage::AccelerationStructureInput)   usageFlags |= VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    if (desc.usage & RHI::BufferUsage::ShaderBindingTable)           usageFlags |= VK_BUFFER_USAGE_SHADER_BINDING_TABLE_BIT_KHR | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    if (desc.usage & RHI::BufferUsage::TransferSrc)                  usageFlags |= VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+    if (desc.usage & RHI::BufferUsage::TransferDst)                  usageFlags |= VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     bufferInfo.usage = usageFlags;
     bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 
@@ -35,10 +39,17 @@ VulkanRHIBuffer::VulkanRHIBuffer(VulkanContext& context, const RHI::BufferDesc& 
         memProperties = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
     }
 
+    VkMemoryAllocateFlagsInfo allocFlagsInfo{};
+    allocFlagsInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO;
+    allocFlagsInfo.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
+
     VkMemoryAllocateInfo allocInfo{};
     allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     allocInfo.allocationSize = memRequirements.size;
     allocInfo.memoryTypeIndex = FindMemoryType(memRequirements.memoryTypeBits, memProperties);
+    if (usageFlags & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT) {
+        allocInfo.pNext = &allocFlagsInfo;
+    }
 
     VK_CHECK(vkAllocateMemory(device, &allocInfo, nullptr, &m_memory));
     VK_CHECK(vkBindBufferMemory(device, m_buffer, m_memory, 0));
@@ -101,6 +112,13 @@ uint32_t VulkanRHIBuffer::FindMemoryType(uint32_t typeFilter, VkMemoryPropertyFl
     }
 
     throw GraphicsException("Failed to find suitable memory type for Vulkan buffer!");
+}
+
+uint64_t VulkanRHIBuffer::GetDeviceAddress() const {
+    VkBufferDeviceAddressInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
+    info.buffer = m_buffer;
+    return static_cast<uint64_t>(vkGetBufferDeviceAddress(m_context.GetDevice(), &info));
 }
 
 } // namespace Sunshine::Vulkan

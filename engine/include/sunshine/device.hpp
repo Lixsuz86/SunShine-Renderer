@@ -26,11 +26,13 @@ struct DeviceDesc {
 
 namespace Internal {
     struct DeviceImpl;
+    struct RayTracingSceneImpl;
 }
 
 class ShadowMap;
 class CascadedShadowMap;
 class RenderTarget;
+class RayTracingScene;
 
 /**
  * @brief Core Sunshine graphics device representing the physical/logical GPU.
@@ -74,6 +76,11 @@ public:
      * @brief Returns the human-readable brand name of the active GPU.
      */
     std::string_view GetDeviceName() const noexcept;
+
+    /**
+     * @brief Returns true if hardware ray tracing extensions (VK_KHR_ray_tracing_pipeline & VK_KHR_acceleration_structure) are supported and enabled.
+     */
+    bool IsRayTracingSupported() const noexcept;
 
     // --- Resource Creation ---
 
@@ -203,6 +210,8 @@ private:
     friend class ShadowMap;
     friend class CascadedShadowMap;
     friend class RenderTarget;
+    friend class RayTracingScene;
+    friend struct Internal::RayTracingSceneImpl;
     Internal::DeviceImpl* GetImpl() const noexcept { return m_impl.get(); }
 
     std::unique_ptr<Internal::DeviceImpl> m_impl;

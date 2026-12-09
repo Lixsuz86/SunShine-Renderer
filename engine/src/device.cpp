@@ -141,6 +141,13 @@ std::string_view Device::GetDeviceName() const noexcept {
     return "Unknown Device";
 }
 
+bool Device::IsRayTracingSupported() const noexcept {
+    if (m_impl && m_impl->context) {
+        return m_impl->context->IsRayTracingSupported();
+    }
+    return false;
+}
+
 void Device::WaitIdle() {
     if (m_impl && m_impl->context) {
         m_impl->context->WaitIdle();

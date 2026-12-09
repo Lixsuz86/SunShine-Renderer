@@ -42,6 +42,9 @@ VulkanRHITexture::VulkanRHITexture(VulkanContext& context, const RHI::TextureDes
     if (desc.isRenderTarget && !isDepth) {
         usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     }
+    if (desc.isStorage && !isDepth) {
+        usage |= VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    }
 
     uint32_t layerCount = 1;
     if (desc.type == RHI::TextureType::TextureCube) {
@@ -163,6 +166,8 @@ VulkanRHITexture::VulkanRHITexture(VulkanContext& context, const RHI::TextureDes
 
         vkDestroyBuffer(device, stagingBuffer, nullptr);
         vkFreeMemory(device, stagingBufferMemory, nullptr);
+    } else if (desc.isStorage && !isDepth) {
+        m_context.TransitionImageLayout(m_image, vkFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, mipLevels, layerCount);
     }
 }
 

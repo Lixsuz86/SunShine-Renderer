@@ -3,7 +3,7 @@
 > **"OpenGL Simplicity, Vulkan Performance."**  
 > A high-performance, frameworkless modern C++20 3D graphics engine and Render Hardware Interface (RHI) built on pure Vulkan.
 
-[![Release](https://img.shields.io/badge/Release-v1.3.0-green.svg)](https://github.com/Lixsuz86/SunShine-Renderer/releases/tag/v1.3.0)
+[![Release](https://img.shields.io/badge/Release-v1.4.0-green.svg)](https://github.com/Lixsuz86/SunShine-Renderer/releases/tag/v1.4.0)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE-MIT)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE-APACHE)
 [![Standard](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.wikipedia.org/wiki/C%2B%2B20)
@@ -95,6 +95,12 @@ Sunshine's public API is completely insulated from driver internals:
 - **Hardware Barrier Synchronization:** `ComputeToGraphicsBarrier()` synchronizes compute writes to vertex attribute reads and `DRAW_INDIRECT` command reads.
 - **Real-Time Culling Telemetry:** Real-time frustum culling toggle (`F` key), orbit pause (`Space`), and instant visible vs. culled instance count telemetry.
 
+### 🔦 11. Hardware Ray Tracing & Hybrid Reflections/Shadows
+- **Runtime Capability Detection & Graceful Fallback:** Automatic detection of `VK_KHR_ray_tracing_pipeline`, `VK_KHR_acceleration_structure`, and `bufferDeviceAddress`. Executes hardware `vkCmdTraceRaysKHR` + Shader Binding Table (SBT) when supported, and falls back seamlessly to a Compute AABB+Triangle Ray Tracer (`rt_fallback.comp`) on integrated GPUs.
+- **BLAS & Dynamic TLAS (`Sunshine::RayTracingScene`):** Bottom-Level Acceleration Structures for triangle meshes (`AddMesh`) and double-buffered dynamic Top-Level Acceleration Structures (`AddInstance`, `UpdateInstanceTransform`, `Build`).
+- **Full Shader Suite:** Ray Generation (`rt.rgen`), Sky/Shadow Miss (`rt.rmiss`, `rt_shadow.rmiss`), Closest-Hit PBR evaluation (`rt.rchit`), and Any-Hit cutout lattice shadows (`rt.rahit`).
+- **Hybrid Rasterization + Ray Tracing:** G-Buffer rasterization combined with ray-traced soft area-light shadows (4-ray cone sampling) and mirror/glossy reflections including off-screen geometry.
+
 ---
 
 ## 💻 Quick Code Example
@@ -142,7 +148,7 @@ int main() {
 
 ## 🎮 Interactive Demos Showcase
 
-Sunshine Renderer ships with 12 progressive, fully interactive examples:
+Sunshine Renderer ships with 13 progressive, fully interactive examples:
 
 | Executable | Highlight / Milestone | Controls |
 |:---|:---|:---|
@@ -158,6 +164,7 @@ Sunshine Renderer ships with 12 progressive, fully interactive examples:
 | **`09_ibl_skybox.exe`** | Image-Based Lighting, HDRI skybox, diffuse/specular irradiance | `H` toggles helmet/spheres, `1` IBL, `2` Sun |
 | **`10_cascaded_shadows.exe`** | 4-Cascade CSM, open-world 150m shadows, texel snapping, blend band | `C` debug colors, `B` blend band, `Space` sun orbit |
 | **`11_gpu_driven.exe`** | 50,000 Asteroids, Compute Frustum Culling, 1 Indirect Draw Call, 16 Bindless Textures | `F` toggles culling, `Space` pauses orbit, Mouse orbit/zoom |
+| **`12_ray_tracing.exe`** | Hybrid Rasterization + Ray Tracing, BLAS/TLAS, Soft Area Shadows, Mirror Reflections | `S` cycles Soft/Hard/OFF shadows, `M` toggles reflections, `Space` pause |
 
 ---
 
@@ -178,6 +185,7 @@ Sunshine Renderer/
 │   │   ├── thread_pool.hpp        # Modern C++20 worker thread pool
 │   │   ├── shadow_map.hpp         # Real-time shadow map target
 │   │   ├── cascaded_shadow_map.hpp # Cascaded shadow map target
+│   │   ├── ray_tracing.hpp        # BLAS/TLAS Hybrid Ray Tracing scene
 │   │   └── model.hpp              # glTF 2.0 asset & scene graph loader
 │   └── src/                       # Engine implementation (PIMPL)
 ├── backend/                       # Low-Level Driver Implementations
@@ -187,7 +195,7 @@ Sunshine Renderer/
 │       └── vulkan_swapchain.hpp   # Double/triple buffering swapchain
 ├── assets/                        # 3D Models, textures, and demo assets
 │   └── models/                    # Khronos DamagedHelmet.glb
-├── examples/                      # 12 Complete progressive standalone examples
+├── examples/                      # 13 Complete progressive standalone examples
 │   ├── 00_clear_screen/
 │   ├── 01_triangle/
 │   ├── 02_textured_model/
@@ -199,7 +207,8 @@ Sunshine Renderer/
 │   ├── 08_gpu_particles/
 │   ├── 09_ibl_skybox/
 │   ├── 10_cascaded_shadows/
-│   └── 11_gpu_driven/
+│   ├── 11_gpu_driven/
+│   └── 12_ray_tracing/
 ├── tools/                         # Offline and runtime glslang compilation tools
 ├── PROGRESS.md                    # Comprehensive development log across all phases
 ├── ROADMAP2.md                    # Roadmap 2.0 architectural records

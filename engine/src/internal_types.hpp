@@ -64,6 +64,7 @@ struct CommandContextImpl {
     // Compute
     void SetComputePipeline(const ComputePipeline& pipeline);
     void SetStorageBufferRaw(uint32_t binding, std::shared_ptr<RHI::IRHIBuffer> buffer, size_t size, size_t offset);
+    void SetStorageImage(uint32_t binding, const Texture& texture);
     void Dispatch(uint32_t groupCountX, uint32_t groupCountY, uint32_t groupCountZ);
     void ComputeBarrier();
 

@@ -27,6 +27,7 @@ public:
     void UpdateUniformBuffer(uint32_t binding, VkBuffer buffer, VkDeviceSize offset, VkDeviceSize range, uint32_t frameIndex);
     void UpdateStorageBuffer(uint32_t binding, VkBuffer buffer, VkDeviceSize offset, VkDeviceSize range, uint32_t frameIndex);
     void UpdateTexture(uint32_t binding, VkImageView imageView, VkSampler sampler, uint32_t frameIndex);
+    void UpdateStorageImage(uint32_t binding, VkImageView imageView, uint32_t frameIndex);
 
 private:
     VulkanContext& m_context;

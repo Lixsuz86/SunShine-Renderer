@@ -271,6 +271,7 @@ void VulkanContext::CreateLogicalDevice(VkSurfaceKHR surface) {
     enabled12.descriptorBindingPartiallyBound = supported12.descriptorBindingPartiallyBound;
     enabled12.runtimeDescriptorArray = supported12.runtimeDescriptorArray;
     enabled12.descriptorBindingVariableDescriptorCount = supported12.descriptorBindingVariableDescriptorCount;
+    enabled12.bufferDeviceAddress = supported12.bufferDeviceAddress;
 
     VkPhysicalDeviceFeatures2 deviceFeatures2{};
     deviceFeatures2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
@@ -314,6 +315,16 @@ void VulkanContext::CreateLogicalDevice(VkSurfaceKHR surface) {
 
         enabled12.pNext = &asFeatures;
         asFeatures.pNext = &rtFeatures;
+
+        m_asProperties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR;
+        m_rtProperties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_PROPERTIES_KHR;
+        m_rtProperties.pNext = &m_asProperties;
+
+        VkPhysicalDeviceProperties2 props2{};
+        props2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+        props2.pNext = &m_rtProperties;
+        vkGetPhysicalDeviceProperties2(m_physicalDevice, &props2);
+
         std::cout << "[Sunshine Vulkan] Hardware Ray Tracing extensions detected and enabled (VK_KHR_ray_tracing_pipeline)." << std::endl;
     } else {
         std::cout << "[Sunshine Vulkan] Hardware Ray Tracing not present on this device. High-performance Compute Ray Tracing fallback active." << std::endl;
@@ -457,6 +468,16 @@ void VulkanContext::TransitionImageLayout(VkImage image, VkFormat format, VkImag
         barrier.dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
         sourceStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
         destinationStage = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+    } else if (oldLayout == VK_IMAGE_LAYOUT_UNDEFINED && newLayout == VK_IMAGE_LAYOUT_GENERAL) {
+        barrier.srcAccessMask = 0;
+        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+        sourceStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+        destinationStage = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+    } else if (oldLayout == VK_IMAGE_LAYOUT_UNDEFINED && newLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+        barrier.srcAccessMask = 0;
+        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        sourceStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+        destinationStage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
     } else {
         throw std::invalid_argument("Unsupported layout transition!");
     }

@@ -19,7 +19,7 @@ Bu belge, **v1.0.0 resmi sürümüyle** temel motor mimarisi, RHI katmanı, glTF
 | **Faz 10** | Image-Based Lighting (IBL) & HDRI Skybox | `examples/09_ibl_skybox` | ✅ Tamamlandı |
 | **Faz 11** | Cascaded Shadow Maps (CSM) & Açık Dünya Gölgeleri | `examples/10_cascaded_shadows` | ✅ Tamamlandı |
 | **Faz 12** | GPU-Driven Rendering & Bindless Doku Mimarisi | `examples/11_gpu_driven` | ✅ Tamamlandı |
-| **Faz 13** | Donanım Hızlandırmalı Işın İzleme (Hardware Ray Tracing) | `examples/12_ray_tracing` | ⬜ Başlanmadı |
+| **Faz 13** | Donanım Hızlandırmalı Işın İzleme (Hardware Ray Tracing) | `examples/12_ray_tracing` | ✅ Tamamlandı |
 | **Faz 14** | Ekran Uzayı Yansımaları (Screen-Space Reflections - SSR) | `examples/13_ssr` | ⬜ Başlanmadı |
 | **Faz 15** | Zamansal Kenar Yumuşatma (Temporal Anti-Aliasing - TAA) | `examples/14_taa` | ⬜ Başlanmadı |
 
@@ -89,18 +89,19 @@ Bu belge, **v1.0.0 resmi sürümüyle** temel motor mimarisi, RHI katmanı, glTF
 ### Faz 13 — Donanım Hızlandırmalı Işın İzleme (Hardware Ray Tracing)
 **Hedef:** Modern RTX / RDNA GPU'ların adanmış ışın izleme çekirdeklerini kullanarak fotogerçekçi ışık fiziği elde etmek.
 
-- [ ] **Donanım Desteği Tespiti & Dinamik Başlatma:**
-  - `VK_KHR_ray_tracing_pipeline` ve `VK_KHR_acceleration_structure` uzantılarının çalışma anında tespiti.
-- [ ] **Hızlandırma Yapıları (Acceleration Structures):**
-  - Alt Seviye Hızlandırma Yapısı (BLAS - Bottom-Level Acceleration Structure) inşası.
-  - Üst Seviye Hızlandırma Yapısı (TLAS - Top-Level Acceleration Structure) ve dinamik obje dönüşümleri.
-- [ ] **Ray Tracing Pipeline & Shader Binding Table (SBT):**
-  - Ray Generation, Miss, Closest Hit ve Any-Hit shader modülleri.
-- [ ] **Işın İzlemeli Sert ve Yumuşak Gölgeler (Ray Traced Shadows):**
-  - Shadow map çözünürlük kısıtlamalarını ve acne sorunlarını aşan fiziksel gerçeklikte gölgeler.
-- [ ] **Işın İzlemeli Yansımalar (Ray Traced Reflections):**
-  - Yansıtıcı zemin ve metaller üzerinde ekran dışındaki nesneleri de yansıtan kusursuz ayna efektleri.
-- [ ] **Faz Sonunda:** Hibrit rasterizasyon + donanım hızlandırmalı ray tracing ile ayna gibi yansıyan nesneler ve kusursuz gölgeler.
+- [x] **Donanım Desteği Tespiti & Dinamik Başlatma:**
+  - `VK_KHR_ray_tracing_pipeline`, `VK_KHR_acceleration_structure`, `VK_KHR_deferred_host_operations` ve `bufferDeviceAddress` uzantılarının çalışma anında tespiti (`Device::IsRayTracingSupported()`).
+  - Donanım RT çekirdeği bulunmayan entegre GPU'larda (örn. Intel UHD) **Compute BVH/Triangle Ray Tracing Fallback** yoluna çökmeden otomatik geri düşüş.
+- [x] **Hızlandırma Yapıları (Acceleration Structures):**
+  - Alt Seviye Hızlandırma Yapısı (BLAS - Bottom-Level Acceleration Structure) inşası (`RayTracingScene::AddMesh`).
+  - Üst Seviye Hızlandırma Yapısı (TLAS - Top-Level Acceleration Structure) ve kare başına dinamik obje dönüşümleri (`UpdateInstanceTransform`, `Build`).
+- [x] **Ray Tracing Pipeline & Shader Binding Table (SBT):**
+  - `rt.rgen` (Ray Generation), `rt.rmiss` & `rt_shadow.rmiss` (Miss), `rt.rchit` (Closest Hit) ve `rt.rahit` (Any-Hit delikli gölge/yüzey testi) shader modülleri + hizalanmış SBT inşası.
+- [x] **Işın İzlemeli Sert ve Yumuşak Gölgeler (Ray Traced Shadows):**
+  - Shadow map çözünürlük kısıtlamalarını ve shadow acne sorunlarını tamamen aşan fiziksel gölge ışınları (`S` tuşu ile Soft 4x / Hard 1x / OFF geçişi).
+- [x] **Işın İzlemeli Yansımalar (Ray Traced Reflections):**
+  - Yansıtıcı zemin, krom/altın/zümrüt küreler ve arka monolit üzerinde ekran dışındaki nesneleri de yansıtan gerçek zamanlı ayna efektleri (`M` tuşu).
+- [x] **Faz Sonunda:** Hibrit rasterizasyon (G-Buffer) + donanım hızlandırmalı/compute ray tracing ile ayna gibi yansıyan nesneler ve kusursuz gölgeler.
 
 **Çıktı:** `examples/12_ray_tracing`
 

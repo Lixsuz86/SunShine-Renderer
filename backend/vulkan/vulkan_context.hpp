@@ -64,6 +64,8 @@ public:
     void WaitIdle() const;
 
     bool IsRayTracingSupported() const noexcept { return m_rayTracingSupported; }
+    const VkPhysicalDeviceRayTracingPipelinePropertiesKHR& GetRayTracingPipelineProperties() const noexcept { return m_rtProperties; }
+    const VkPhysicalDeviceAccelerationStructurePropertiesKHR& GetAccelerationStructureProperties() const noexcept { return m_asProperties; }
 
 private:
     bool CheckDeviceExtensionSupport(VkPhysicalDevice device) const;
@@ -85,6 +87,8 @@ private:
     VkCommandPool m_transferCommandPool{VK_NULL_HANDLE};
 
     bool m_rayTracingSupported{false};
+    VkPhysicalDeviceRayTracingPipelinePropertiesKHR m_rtProperties{};
+    VkPhysicalDeviceAccelerationStructurePropertiesKHR m_asProperties{};
 
     const std::vector<const char*> m_deviceExtensions = {
         VK_KHR_SWAPCHAIN_EXTENSION_NAME

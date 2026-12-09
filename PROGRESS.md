@@ -27,6 +27,7 @@ Bu belge, Sunshine Renderer motorunun geliştirilme sürecindeki tüm fazları, 
 | **Faz 10** | Image-Based Lighting (IBL) & HDRI Skybox | ✅ Tamamlandı | `build/Release/09_ibl_skybox.exe` | 2026-11-14 |
 | **Faz 11** | Cascaded Shadow Maps (CSM) & Açık Dünya Gölgeleri | ✅ Tamamlandı | `build/Release/10_cascaded_shadows.exe` | 2026-11-20 |
 | **Faz 12** | GPU-Driven Rendering & Bindless Doku Mimarisi | ✅ Tamamlandı | `build/Release/11_gpu_driven.exe` | 2026-11-21 |
+| **Faz 13** | Donanım Hızlandırmalı Işın İzleme (Hardware Ray Tracing) | ✅ Tamamlandı | `build/Release/12_ray_tracing.exe` | 2026-12-09 |
 
 ---
 
@@ -215,6 +216,24 @@ Bu belge, Sunshine Renderer motorunun geliştirilme sürecindeki tüm fazları, 
   - `Space` Tuşu: Kuşak yörünge hareketini duraklatma / devam ettirme.
   - Pencere başlığında anlık telemetri: FPS, ms, Draw Call = 1, Görünür Obje Sayısı (örn. ~12.000) ve Elenen Obje Sayısı (örn. ~38.000).
 - **Çıktı:** `build/Release/11_gpu_driven.exe`
+
+### 🔹 Faz 13: Donanım Hızlandırmalı Işın İzleme (Hardware Ray Tracing)
+- **Donanım Yetenek Tespiti & Çift Yollu Mimari:**
+  - `VulkanContext::CreateLogicalDevice` içinde `VK_KHR_acceleration_structure`, `VK_KHR_ray_tracing_pipeline`, `VK_KHR_deferred_host_operations` ve `bufferDeviceAddress` tespiti + `Device::IsRayTracingSupported()` API'si.
+  - RHI ve Buffer/Texture katmanlarına `ShaderDeviceAddress`, `AccelerationStructureStorage`, `AccelerationStructureInput`, `ShaderBindingTable`, `DescriptorType::StorageImage` ve `TextureDesc::isStorage` desteği eklendi.
+  - RTX/RDNA GPU'larda gerçek donanım pipeline'ı (`vkCreateRayTracingPipelinesKHR` + SBT + `vkCmdTraceRaysKHR`); donanım RT bulunmayan Intel UHD gibi GPU'larda ise aynı BLAS/TLAS geometrisini kullanan yüksek hızlı **Compute BVH/AABB Triangle Ray Tracing Fallback** (`rt_fallback.comp`) yolu otomatik seçildi.
+- **BLAS & Dinamik TLAS Yönetimi (`Sunshine::RayTracingScene`):**
+  - `AddMesh(...)` ile Alt Seviye Hızlandırma Yapısı (BLAS) oluşturma ve ortak geometri SSBO/adres yönetimi.
+  - `AddInstance(...)` ve `UpdateInstanceTransform(...)` ile her kare çift tamponlu (`MAX_FRAMES_IN_FLIGHT = 2`) TLAS güncellemesi.
+  - Sıfır ham `Vk*` handle sızıntısı ve otomatik `GENERAL <-> SHADER_READ_ONLY_OPTIMAL` doku geçişleri.
+- **5 Aşamalı Donanım RT Shader'ları & Compute Fallback:**
+  - `rt.rgen` (Ray Generation), `rt.rmiss` (Sky Miss), `rt_shadow.rmiss` (Shadow Miss), `rt.rchit` (Closest Hit), `rt.rahit` (Any-Hit delikli kafes kesimi) + `rt_fallback.comp` SPIR-V 1.6 modülleri.
+- **Hibrit Rasterizasyon + Ray Tracing Demosu (`12_ray_tracing`):**
+  - Aynalı mermer zemin, merkez krom ayna küre, dinamik yörüngedeki altın ve zümrüt metalik küreler, dönen yakut/safir kristaller, arka taraftaki ekran dışı (off-screen) monolit ve Any-Hit delikli kafes panel.
+  - `S` Tuşu: Yumuşak alan ışığı gölgesi (4x) / Sert gölge (1x) / Gölge kapalı geçişi.
+  - `M` Tuşu: Işın izlemeli ayna yansımaları açma/kapama.
+  - `Space` Tuşu: Dinamik TLAS obje ve ışık animasyonunu duraklatma.
+- **Çıktı:** `build/Release/12_ray_tracing.exe`
 
 
 ---

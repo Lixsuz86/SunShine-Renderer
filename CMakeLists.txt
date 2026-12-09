@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 
 project(
     SunshineRenderer
-    VERSION 1.3.0
+    VERSION 1.4.0
     LANGUAGES C CXX
 )
 
@@ -88,6 +88,7 @@ add_library(sunshine_engine STATIC
     engine/src/thread_pool.cpp
     engine/src/secondary_command_context.cpp
     engine/src/environment_map.cpp
+    engine/src/ray_tracing.cpp
     engine/src/internal_types.hpp
 )
 
@@ -345,6 +346,26 @@ target_link_libraries(11_gpu_driven
 
 set_target_properties(11_gpu_driven PROPERTIES
     OUTPUT_NAME "11_gpu_driven"
+    FOLDER "Examples"
+)
+
+# Example 12: Hardware Ray Tracing & Hybrid Reflections/Shadows (Phase 13)
+add_executable(12_ray_tracing
+    examples/12_ray_tracing/main.cpp
+)
+
+target_include_directories(12_ray_tracing
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/examples/12_ray_tracing
+)
+
+target_link_libraries(12_ray_tracing
+    PRIVATE
+        sunshine_engine
+)
+
+set_target_properties(12_ray_tracing PROPERTIES
+    OUTPUT_NAME "12_ray_tracing"
     FOLDER "Examples"
 )
 

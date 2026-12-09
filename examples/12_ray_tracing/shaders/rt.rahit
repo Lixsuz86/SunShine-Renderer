@@ -1,0 +1,63 @@
+#version 460
+#extension GL_EXT_ray_tracing : require
+
+struct RTVertex {
+    vec4 posU;
+    vec4 normalV;
+};
+
+struct RTBLASDesc {
+    uint vertexOffset;
+    uint indexOffset;
+    uint triangleCount;
+    uint pad;
+    vec4 aabbMin;
+    vec4 aabbMax;
+};
+
+struct RTMaterial {
+    vec4 albedo;
+    vec4 params;
+};
+
+struct RTInstanceGPU {
+    mat4 transform;
+    mat4 invTransform;
+    RTMaterial material;
+    uint blasIndex;
+    uint instanceId;
+    uint pad0;
+    uint pad1;
+};
+
+layout(std430, binding = 5) readonly buffer AllVertices { RTVertex vertices[]; };
+layout(std430, binding = 6) readonly buffer AllIndices  { uint indices[]; };
+layout(std430, binding = 7) readonly buffer BLASDescs   { RTBLASDesc blasDescs[]; };
+layout(std430, binding = 8) readonly buffer Instances   { RTInstanceGPU instances[]; };
+
+hitAttributeEXT vec2 attribs;
+
+void main() {
+    uint instId = gl_InstanceCustomIndexEXT;
+    RTInstanceGPU inst = instances[instId];
+    uint matType = uint(inst.material.params.w + 0.5);
+
+    if (matType == 3u) {
+        RTBLASDesc blas = blasDescs[inst.blasIndex];
+        uint i0 = indices[blas.indexOffset + gl_PrimitiveID * 3u + 0u] + blas.vertexOffset;
+        uint i1 = indices[blas.indexOffset + gl_PrimitiveID * 3u + 1u] + blas.vertexOffset;
+        uint i2 = indices[blas.indexOffset + gl_PrimitiveID * 3u + 2u] + blas.vertexOffset;
+
+        vec2 uv0 = vec2(vertices[i0].posU.w, vertices[i0].normalV.w);
+        vec2 uv1 = vec2(vertices[i1].posU.w, vertices[i1].normalV.w);
+        vec2 uv2 = vec2(vertices[i2].posU.w, vertices[i2].normalV.w);
+
+        vec3 bary = vec3(1.0 - attribs.x - attribs.y, attribs.x, attribs.y);
+        vec2 uv = uv0 * bary.x + uv1 * bary.y + uv2 * bary.z;
+
+        vec2 cell = fract(uv * 6.0);
+        if (cell.x > 0.25 && cell.x < 0.75 && cell.y > 0.25 && cell.y < 0.75) {
+            ignoreIntersectionEXT;
+        }
+    }
+}

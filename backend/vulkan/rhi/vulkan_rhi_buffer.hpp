@@ -21,6 +21,7 @@ public:
     void ReadData(void* outData, size_t size, size_t offset = 0) const override;
 
     VkBuffer GetBuffer() const noexcept { return m_buffer; }
+    uint64_t GetDeviceAddress() const;
 
 private:
     uint32_t FindMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags properties) const;
